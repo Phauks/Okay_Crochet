@@ -138,7 +138,9 @@ class Reader {
 	}
 }
 
-const HEAD = /^\s*(rnds?|rounds?|rows?|r)\.?\s*(\d+)(?:\s*(?:-|–|—|to|&|and)\s*(\d+))?\s*[:.)-]\s*(.*)$/i;
+const HEAD = /^\s*(rnds?|rounds?|rows?|r)\.?\s*(\d+)(?:\s*(?:-|–|—|to|&|and)\s*(\d+))?(?:\s*[:.)-]\s*|\s+(?=[([*\d]|sc|dc|hdc|inc|dec|ch|sk|rep))(.*)$/i;
+/** Starts like a round or row, whether or not the rest can be read. */
+const ROWISH = /^\W*(rnds?|rounds?|rows?)\b/i;
 
 const blank = (source: string, kind: Line['kind']): Line => ({
 	source, kind, from: 0, to: 0, start: 'previous', steps: [], skipFirst: 0,
@@ -150,7 +152,11 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 	const head = HEAD.exec(source);
 	if (!head) {
 		const chain = /^\s*(?:ch|chain)\s*(\d+)\b\.?\s*(.*)$/i.exec(source);
-		if (!chain) return blank(source, 'note');
+		if (!chain) {
+			const line = blank(source, 'note');
+			if (ROWISH.test(source)) line.unread = source;
+			return line;
+		}
 		const line = blank(source, 'chain');
 		line.start = 'chain';
 		line.steps = [{ act: plain('ch'), times: +chain[1] }];
@@ -234,10 +240,10 @@ export function parsePattern(text: string, terms: Terms = 'US'): Pattern {
 	const parts: Part[] = [];
 	for (const s of rows.filter(Boolean)) {
 		const line = parseLine(s, terms);
-		const heading = line.kind === 'note' && s.length < 40 && !/[.!?]$/.test(s) && !/\d/.test(s);
+		const heading = line.kind === 'note' && line.unread === undefined && s.length < 40 && !/[.!?]$/.test(s) && !/\d/.test(s);
 		if (heading || parts.length === 0) {
 			parts.push({ name: heading ? s.replace(/:$/, '') : 'Piece', lines: heading ? [] : [line] });
 		} else parts.at(-1)!.lines.push(line);
 	}
-	return { parts: parts.filter((p) => p.lines.some((l) => l.kind !== 'note')) };
+	return { parts: parts.filter((p) => p.lines.some((l) => l.kind !== 'note' || l.unread !== undefined)) };
 }

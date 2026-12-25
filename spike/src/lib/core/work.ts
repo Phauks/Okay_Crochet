@@ -7,7 +7,7 @@ import type { Action, Line, Made, MadeRow, Part, Step } from './pattern.ts';
 export interface Problem {
 	line: number;
 	row?: number;
-	what: 'unread' | 'count' | 'too-many' | 'left-over' | 'no-start';
+	what: 'missing' | 'unread' | 'count' | 'too-many' | 'left-over' | 'no-start';
 	text: string;
 }
 
@@ -74,10 +74,15 @@ export function workPart(part: Part): Worked {
 	});
 
 	part.lines.forEach((line, index) => {
-		if (line.kind === 'note') return;
+		if (line.kind === 'note' && line.unread === undefined) return;
 		if (line.unread !== undefined) {
 			problems.push({ line: index, what: 'unread', text: `I couldn't read "${line.unread}".` });
 			return;
+		}
+		const due = (part.lines.slice(0, index).findLast((l) => l.kind === line.kind && l.to > 0)?.to ?? 0) + 1;
+		if (line.kind !== 'chain' && line.from > due) {
+			const word = line.kind === 'round' ? 'Round' : 'Row';
+			problems.push({ line: index, what: 'missing', text: line.from - due === 1 ? `${word} ${due} is missing before this.` : `${word}s ${due} to ${line.from - 1} are missing before this.` });
 		}
 		for (let n = line.from; n <= line.to; n++) {
 			let use = line;

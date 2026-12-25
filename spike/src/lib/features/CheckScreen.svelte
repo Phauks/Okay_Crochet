@@ -1,13 +1,13 @@
 <script lang="ts">
-	import picture from '../../assets/test-photo.jpg?inline';
+	import { SURE_ENOUGH } from './read-file.ts';
 	import { sayLine } from '../core/english.ts';
 	import type { Terms } from '../core/parse.ts';
 	import type { Pattern } from '../core/pattern.ts';
 	import type { Worked } from '../core/work.ts';
 
 	let {
-		text = $bindable(), terms = $bindable(), photo, pattern, worked, back, start
-	}: { text: string; terms: Terms; photo: boolean; pattern: Pattern; worked: Worked[]; back: () => void; start: () => void } = $props();
+		text = $bindable(), terms = $bindable(), picture, sure, pattern, worked, back, start
+	}: { text: string; terms: Terms; picture: string; sure: number; pattern: Pattern; worked: Worked[]; back: () => void; start: () => void } = $props();
 
 	const wrong = $derived(new Set(worked.flatMap((w, p) => w.problems.map((x) => `${p}.${x.line}`))).size);
 
@@ -29,8 +29,8 @@
 	}
 </script>
 
-<main class={{ photo }}>
-	{#if photo}
+<main class={{ photo: picture }}>
+	{#if picture}
 		<aside><img src={picture} alt="The photographed pattern page this was read from" /></aside>
 	{/if}
 	<div class="lines">
@@ -42,6 +42,7 @@
 			</div>
 		</header>
 		<h1>{wrong ? (wrong === 1 ? '1 line needs a look' : `${wrong} lines need a look`) : 'Every stitch count adds up'}</h1>
+		{#if sure < SURE_ENOUGH}<p class="blurry">This photo looks too blurry to read well. Try again closer up, in better light, or one column at a time.</p>{/if}
 		<p class="lead">{wrong ? "Compare it with the original, then change the designer's words below." : 'You can still change any line before you start.'}</p>
 		{#each parts as part, p (p)}
 			<h2>{part.name}</h2>
@@ -69,6 +70,7 @@
 	.terms { display: flex; gap: 0.25rem; }
 	h1 { font-size: clamp(1.9rem, 5vw, 2.7rem); margin-top: 1.25rem; }
 	.lead { color: var(--soft); margin: 0.35rem 0 0; }
+	.blurry { background: var(--warn); color: #2b0f1c; border-radius: 0.75rem; padding: 0.75rem; margin-top: 0.75rem; font-weight: 700; }
 	h2 { font-size: 1.4rem; margin: 1.75rem 0 0.5rem; }
 	ol { list-style: none; display: grid; gap: 0.25rem; }
 	li { padding: 0.6rem 0.75rem; border-radius: 0.75rem; }

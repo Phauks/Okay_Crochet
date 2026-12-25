@@ -24,13 +24,20 @@ describe('reading', () => {
 		['Rnd 3: sc in next 4 sts, 2 inc, sc in next 6 sts (14)', 12, 14],
 		['Row 3: Ch 1, sc in first 2 sts, *ch 1, sk 1, sc in next st; rep from * to last 2 sts, sc in last 2 sts, turn. (12)', 12, 12]
 	])('%s', (text, below, made) => {
-		const start = `Rnd 1: ${below} sc in magic ring (${below})\n`;
+		const word = text.startsWith('Row') ? 'Row' : 'Rnd';
+		const start = `${word} 1: ${below} sc in magic ring (${below})\n${word} 2: sc in each st around (${below})\n`;
 		const [part] = counts(start + text);
 		expect(part.problems).toEqual([]);
-		expect(part.counts).toEqual([below, made]);
+		expect(part.counts).toEqual([below, below, made]);
 	});
 	it('flags what it cannot read instead of guessing', () => {
 		expect(parseLine('Rnd 4: bobble in next st, sc 3 (4)').unread).toBe('bobble in next st');
+	});
+	it('flags a round it cannot make out, rather than taking it for a note', () => {
+		expect(counts('Rnd 1: 6 sc in MR (6)\nRnd ix x 6010)')[0].problems).toEqual(['I couldn\'t read "Rnd ix x 6010)".']);
+	});
+	it('notices a missing round', () => {
+		expect(counts('Rnd 1: 6 sc in MR (6)\nRnd 3: inc x 6 (12)')[0].problems).toEqual(['Round 2 is missing before this.']);
 	});
 	it('reads UK terms as US stitches', () => {
 		const [part] = counts(COASTER_UK, 'UK');
