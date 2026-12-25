@@ -1,0 +1,147 @@
+<script lang="ts">
+	import { Canvas } from '@threlte/core';
+	import { HOW_TO, sayLine, sayStitch, STITCH_NAMES, TOGETHER } from '../core/english.ts';
+	import type { Pattern } from '../core/pattern.ts';
+	import { layOut } from '../core/shape.ts';
+	import type { Worked } from '../core/work.ts';
+	import Piece from './Piece.svelte';
+
+	let {
+		pattern, worked, part = $bindable(), at = $bindable(), back, add
+	}: { pattern: Pattern; worked: Worked[]; part: number; at: number; back: () => void; add: () => void } = $props();
+
+	// The screen is made afresh for each part, so its shape is worked out once.
+	// svelte-ignore state_referenced_locally
+	const rows = worked[part].rows;
+	const shape = layOut(rows);
+	const total = shape.stitches.length;
+	let playing = $state(false);
+	let follow = $state(true);
+	let marks = $state(false);
+
+	const now = $derived(Math.min(at, total));
+	const done = $derived(now >= total);
+	const next = $derived(shape.stitches[Math.min(now, total - 1)]);
+	const row = $derived(rows[next.row]);
+	const line = $derived(pattern.parts[part].lines[row.line]);
+	const word = $derived(row.kind === 'chain' ? 'Starting chain' : `${row.kind === 'round' ? 'Round' : 'Row'} ${row.number}`);
+	const how = $derived(next.made.kind === 'decrease' ? TOGETHER : HOW_TO[next.made.stitch]);
+	const lineRows = $derived(rows.filter((r) => r.line === row.line));
+	const lastNumber = $derived(rows.at(-1)!.number);
+
+	$effect(() => {
+		if (!playing) return;
+		const timer = setInterval(() => {
+			if (at >= total) playing = false;
+			else at++;
+		}, 110);
+		return () => clearInterval(timer);
+	});
+
+	const go = (to: number) => {
+		playing = false;
+		at = Math.max(0, Math.min(total, to));
+	};
+	const rowEnd = $derived(shape.rowStart[next.row] + row.made.length);
+	function keys(e: KeyboardEvent) {
+		if (e.target instanceof HTMLElement && /BUTTON|INPUT|SELECT/.test(e.target.tagName) && e.key === ' ') return;
+		if (e.key === 'ArrowRight' || e.key === ' ') go(now + 1);
+		else if (e.key === 'ArrowLeft') go(now - 1);
+		else return;
+		e.preventDefault();
+	}
+</script>
+
+<svelte:window onkeydown={keys} />
+
+<main>
+	<div class="stage">
+		<Canvas>
+			<Piece {shape} made={now} {follow} {marks} takeOver={() => (follow = false)} />
+		</Canvas>
+		<div class="top">
+			<button onclick={back}>Back</button>
+			<button onclick={add}>New pattern</button>
+		</div>
+		<div class="view">
+			<button aria-pressed={follow} onclick={() => (follow = !follow)}>Follow the hook</button>
+			<button aria-pressed={marks} onclick={() => (marks = !marks)}>Show shaping</button>
+		</div>
+	</div>
+
+	<section>
+		{#if pattern.parts.length > 1}
+			<div class="parts">
+				{#each pattern.parts as p, i (i)}
+					<button aria-pressed={i === part} onclick={() => ((at = 0), (part = i))}>{p.name}</button>
+				{/each}
+			</div>
+		{/if}
+		<div class="where"><h2>{word}</h2><span>{done ? 'Finished' : `Stitch ${next.at + 1} of ${row.made.length}`}</span></div>
+		<div class="bar" aria-hidden="true"><i style:width="{((done ? row.made.length : next.at) / row.made.length) * 100}%"></i></div>
+
+		<h1>{done ? `That's the ${pattern.parts[part].name.toLowerCase()} done` : sayStitch(next.made, row)}</h1>
+		<p class="repeat">{done ? line.notes.join(' ') || 'Fasten off and weave in the end.' : next.made.repeat ? `Repeat ${next.made.repeat.at} of ${next.made.repeat.of} this ${row.kind}` : ''}</p>
+
+		<div class="steps">
+			<button onclick={() => go(now - 1)} disabled={now === 0}>Undo</button>
+			<button class="main" onclick={() => go(now + 1)} disabled={done}>I did that stitch</button>
+		</div>
+		<div class="steps three">
+			<button onclick={() => go(rowEnd)} disabled={done}>Finish this {row.kind === 'round' ? 'round' : 'row'}</button>
+			<button onclick={() => (done ? ((at = 0), (playing = true)) : (playing = !playing))}>{playing ? 'Pause' : 'Watch it grow'}</button>
+			<button onclick={() => go(0)} disabled={now === 0}>Start over</button>
+		</div>
+
+		<div class="text">
+			<div>
+				<h3>This {row.kind === 'round' ? 'round' : 'row'}, in plain English</h3>
+				<p>{sayLine(line, lineRows)}</p>
+				<p class="source">Pattern: {line.source}</p>
+			</div>
+			<div>
+				<h3>{next.made.kind === 'decrease' ? 'How to join two stitches' : `How to ${next.made.stitch === 'ch' ? 'chain' : `make a ${STITCH_NAMES[next.made.stitch][0]}`}`}</h3>
+				<ol>{#each how as h (h)}<li>{h}</li>{/each}</ol>
+			</div>
+		</div>
+
+		<label for="scrub">Whole {pattern.parts[part].name.toLowerCase()}: {now} of {total} stitches, {rows[0].kind === 'round' ? 'round' : 'row'} {row.number} of {lastNumber}</label>
+		<input id="scrub" type="range" min="0" max={total} value={now} oninput={(e) => go(+e.currentTarget.value)} />
+	</section>
+</main>
+
+<style>
+	main { min-height: 100%; display: grid; grid-template-rows: 44vh auto; background: var(--ground); }
+	.stage { position: relative; background: var(--stage); overflow: hidden; touch-action: none; }
+	.top, .view { position: absolute; inset-inline: 0.75rem; display: flex; gap: 0.5rem; pointer-events: none; }
+	.top { top: 0.75rem; }
+	.view { bottom: 0.75rem; }
+	.top button, .view button { pointer-events: auto; }
+	.top button, .view button:not([aria-pressed='true']) { background: var(--ground); }
+	section { padding: 1rem max(1rem, 3vw) 1.5rem; max-width: 46rem; width: 100%; margin-inline: auto; }
+	.parts { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+	.where { display: flex; justify-content: space-between; align-items: baseline; }
+	.where h2 { font-size: 1.25rem; }
+	.where span { color: var(--soft); font-variant-numeric: tabular-nums; }
+	.bar { height: 0.5rem; border-radius: 1rem; background: var(--raised); margin: 0.5rem 0 1.1rem; overflow: hidden; }
+	.bar i { display: block; height: 100%; background: var(--yarn); border-radius: inherit; }
+	h1 { font-size: clamp(1.7rem, 5.5vw, 2.4rem); min-height: 2.2em; }
+	.repeat { min-height: 1.5em; color: var(--soft); margin: 0.25rem 0 1rem; }
+	.steps { display: grid; grid-template-columns: 1fr 2.4fr; gap: 0.5rem; }
+	.steps .main { min-height: 3.75rem; font-size: 1.2rem; }
+	.three { grid-template-columns: repeat(3, 1fr); margin-top: 0.5rem; }
+	.three button { padding-inline: 0.4rem; font-size: 0.95rem; }
+	.text { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
+	h3 { font-size: 1.1rem; margin-bottom: 0.35rem; }
+	.source { color: var(--soft); font-size: 0.95rem; margin-top: 0.5rem; }
+	ol { padding-inline-start: 1.3rem; }
+	label { font-size: 0.95rem; color: var(--soft); }
+	input { width: 100%; height: 2.75rem; accent-color: var(--now); }
+	@media (min-width: 60rem) {
+		main { height: 100%; grid-template: 100% / 1.25fr 1fr; }
+		section { overflow-y: auto; padding: 1.5rem 2rem; }
+	}
+	@media (max-width: 24rem) {
+		.view button { padding-inline: 0.7rem; }
+	}
+</style>
