@@ -25,6 +25,13 @@ export interface ReadFile {
 
 const base = () => new URL('reader', document.baseURI).href;
 
+async function letters(): Promise<Uint8Array> {
+	const got = await fetch(`${base()}/eng.json`);
+	if (!got.ok) throw new Error(`The reader's letters didn't load: ${got.status}`);
+	const { gz } = (await got.json()) as { gz: string };
+	return Uint8Array.from(atob(gz), (c) => c.charCodeAt(0));
+}
+
 function drawn(p: Picture): HTMLCanvasElement {
 	const canvas = document.createElement('canvas');
 	canvas.width = p.width;
@@ -35,8 +42,12 @@ function drawn(p: Picture): HTMLCanvasElement {
 
 async function readCanvas(canvas: HTMLCanvasElement, progress: (share: number) => void): Promise<{ lines: string[]; sure: number }> {
 	const { createWorker, PSM } = await import('tesseract.js');
-	const worker = await createWorker('eng', LSTM_ONLY, {
-		workerPath: `${base()}/worker.min.js`, corePath: base(), langPath: base(), workerBlobURL: false, cacheMethod: 'none'
+	const data = await letters();
+	// Without this, a reader that fails to start would leave the page waiting for ever.
+	const worker = await new Promise<Awaited<ReturnType<typeof createWorker>>>((done, fail) => {
+		createWorker([{ code: 'eng', data }], LSTM_ONLY, {
+			workerPath: `${base()}/worker.min.js`, corePath: base(), workerBlobURL: false, cacheMethod: 'none', errorHandler: fail
+		}).then(done, fail);
 	});
 	try {
 		const words = async (p: Picture) => {
