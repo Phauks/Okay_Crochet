@@ -197,8 +197,13 @@ test('one press is one round, and looking around never loses your place', async 
 	await expect(title).toHaveText('Round 2');
 
 	// The list, the skip buttons, the slider and playing only look.
-	await page.getByRole('button', { name: /^Round 5:/ }).click();
+	const five = page.getByRole('button', { name: /^Round 5:/ });
+	await expect(five).toHaveCount(0);
+	await page.getByRole('button', { name: 'Rounds 3 to 6' }).click();
+	await five.click();
 	await expect(title).toHaveText('Round 5');
+	await expect(five).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Rounds 1 to 4' })).toContainText('My place');
 	await expect(title).toBeInViewport();
 	await expect(page.getByText('2 of 3 the same')).toBeVisible();
 	await page.getByRole('button', { name: 'The one after' }).click();
@@ -265,6 +270,7 @@ test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 	// The whole pattern has a Round 3 to press as well, so wait until it has gone.
 	const player = page.getByRole('group', { name: 'Player' });
 	await expect(player).toBeVisible();
+	await page.getByRole('button', { name: 'Rounds 2 to 3' }).click();
 	const last = page.getByRole('button', { name: /^Round 3:/ });
 	for (const path of ['', '/learn/flat-circle']) {
 		if (path) await page.goto(path);

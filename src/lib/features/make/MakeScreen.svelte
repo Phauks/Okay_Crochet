@@ -88,6 +88,8 @@
 	/** Showing this step a stitch at a time. Practising a stitch starts that way. */
 	// svelte-ignore state_referenced_locally
 	let open = $state(!saved);
+	/** Whether the steps before and after this one are listed, or folded into a line each. */
+	let unfolded = $state({ before: false, after: false });
 	/** How much of the step is drawn, when it's being watched rather than made. */
 	let watched = $state<number>();
 
@@ -245,10 +247,24 @@
 		return () => clearInterval(timer);
 	});
 
-	// The step on screen opens at the top of the list, as the song playing does.
+	/** "Rounds 1 to 10", or "Starting chain to row 2". */
+	function spanOf(first: OneStep, last: OneStep): string {
+		if (first === last) return nameOfStep(first);
+		return first.kind === last.kind
+			? `${first.kind === 'round' ? 'Rounds' : 'Rows'} ${first.number} to ${last.number}`
+			: `${nameOfStep(first)} to ${nameOfStep(last).toLowerCase()}`;
+	}
+
+	// A new step folds the others away. It opens at the top, under the line for the steps before it
+	// when there's room for both.
 	$effect(() => {
 		void on;
-		if (card && info) info.scrollTop = card.offsetTop - 8;
+		unfolded = { before: false, after: false };
+		void tick().then(() => {
+			if (!card || !info) return;
+			const roomForBoth = card.offsetTop + card.offsetHeight <= info.clientHeight;
+			info.scrollTop = roomForBoth ? 0 : card.offsetTop - 8;
+		});
 	});
 
 	function rest() {
@@ -323,6 +339,49 @@
 	/>
 {/snippet}
 
+{#snippet one(s: OneStep, i: number)}
+	<button
+		class={{ step: true, past: past(i) }}
+		aria-label="{nameOfStep(s)}: {saidOf(s)}"
+		onclick={() => lookAt(i)}
+	>
+		<b>{s.kind === 'chain' ? 'Ch' : s.number}</b>
+		{#if short}
+			<span class="words">{saidOf(s)}</span>
+		{:else}
+			<SetOutShort blocks={setOut(making.lines[s.line], terms).filter((b) => !('is' in b))} />
+		{/if}
+		<span class={{ mine: i === mine && !done }}>
+			{i === mine && !done ? 'My place' : past(i) ? 'Done' : s.count}
+		</span>
+	</button>
+{/snippet}
+
+<!-- The steps you're not on take one line, and open to press any of them. -->
+{#snippet fold(side: 'before' | 'after', from: number, to: number)}
+	{#if to > from}
+		{const mineHere = $derived(!done && mine >= from && mine < to)}
+		<li>
+			<button
+				class="fold"
+				aria-expanded={unfolded[side]}
+				onclick={() => (unfolded[side] = !unfolded[side])}
+			>
+				<b>{spanOf(steps[from], steps[to - 1])}</b>
+				<span class={{ mine: mineHere }}>
+					{mineHere ? 'My place is here' : `${to - from} ${side} this`}
+				</span>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+			</button>
+			{#if unfolded[side]}
+				<ol class="queue">
+					{#each steps.slice(from, to) as s, n (from + n)}<li>{@render one(s, from + n)}</li>{/each}
+				</ol>
+			{/if}
+		</li>
+	{/if}
+{/snippet}
+
 <main class={{ sewing, sided: many && roomy.current }}>
 	{#if many && roomy.current}
 		<div class="side">{@render every(true)}</div>
@@ -362,146 +421,128 @@
 			</ol>
 		{:else}
 			<ol class="queue" aria-label="All the steps of {name}">
-				{#each steps as s, i (i)}
-					<li>
-						{#if i === on}
-							{const blocks = $derived(short ? undefined : setOut(making.lines[s.line], terms))}
-							<article bind:this={card} aria-current="step">
-								{#each s.notes as l (l)}<p class="note">{sayOf(l)}</p>{/each}
-								<header>
-									<h1>{nameOfStep(s)}</h1>
-									<span>
-										{s.of > 1
-											? `${s.nth} of ${s.of} the same`
-											: blocks && saysTotal(blocks)
-												? ''
-												: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
-									</span>
-								</header>
-								{#if blocks}
-									<SetOut {blocks} />
-								{:else}
-									<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
-								{/if}
-								{#each s.after as l (l)}<p class="note">{sayOf(l)}</p>{/each}
-								{#if i === steps.length - 1 && !s.after.length && !making.lines[s.line].notes.length}
-									<p class="soft">{sayAfter(making, rows)}</p>
-								{/if}
-								<p class="soft">Pattern: {making.lines[s.line].source}</p>
-								{#if color !== yarn.hex}
-									<p class="mine">
-										Your yarn: {shade ?? 'your own color'}{yarn.said
-											? `, where the pattern says ${yarn.said}`
-											: ''}
-									</p>
-								{/if}
-								{#if swap}
-									<p class="soft">
-										{joined
-											? 'To change color, finish the round before in the old yarn, then join it by pulling the new yarn through.'
-											: 'To change color, stop before the last pull through of the stitch before this, and do that pull with the new yarn.'}
-									</p>
-								{/if}
-								{#if lessons.length}
-									<div class="learn">
-										<p class="soft">Show me how to make a stitch</p>
-										<StitchButtons {lessons} opened={() => (playing = false)} />
-									</div>
-								{/if}
-								<div class="row">
-									<button aria-expanded={open} onclick={unfold}>
-										{open ? 'Hide the stitches' : 'Stitch by stitch'}
-									</button>
-									{#if saved}
-										<button onclick={() => ((playing = false), (editing = s.line))}>
-											Change this line
-										</button>
-										<button class="color" onclick={() => ((playing = false), (picking = true))}>
-											<Dot hex={color} />Yarn color
-										</button>
-									{/if}
-								</div>
-								{#if open}
-									<div class="stitch">
-										<h2>
-											{full
-												? 'Every stitch is made'
-												: short
-													? shortStitch(next.made, row, terms)
-													: sayStitch(next.made, row)}
-										</h2>
-										<p class="soft before">{before}</p>
-										<div class="by">
-											<button
-												aria-label="Back one stitch"
-												disabled={away ? into === 0 : now === 0}
-												onclick={() => stitch(beside - 1)}
-											>
-												<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
-											</button>
-											<div class="slide">
-												<div class="track" aria-hidden="true">
-													{#each { length: repeats }, r (r)}
-														<i
-															style:--full="{Math.max(
-																0,
-																Math.min(1, (into / step.count) * repeats - r)
-															) * 100}%"
-														></i>
-													{/each}
-												</div>
-												<input
-													type="range"
-													aria-label="Stitch in this {s.kind === 'round' ? 'round' : 'row'}"
-													aria-valuetext={count}
-													min="0"
-													max={step.count - 1}
-													value={Math.min(into, step.count - 1)}
-													oninput={(e) => stitch(+e.currentTarget.value)}
-												/>
-											</div>
-											<button
-												aria-label="Forward one stitch"
-												disabled={away ? full : done}
-												onclick={() => stitch(beside + 1)}
-											>
-												<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
-											</button>
-										</div>
-										<p class="soft count">{count}</p>
-										<h2>
-											{next.made.kind === 'decrease'
-												? 'How to join two stitches'
-												: `How to ${next.made.stitch === 'ch' ? 'chain' : `make a ${STITCH_NAMES[next.made.stitch][0]}`}`}
-										</h2>
-										<ol class="how">
-											{#each how as h (h)}<li>{h}</li>{/each}
-										</ol>
-									</div>
-								{/if}
-								<WordingSwitch />
-							</article>
+				{@render fold('before', 0, on)}
+				<li>
+					{const s = $derived(step)}
+					{const i = $derived(on)}
+					{const blocks = $derived(short ? undefined : setOut(making.lines[s.line], terms))}
+					<article bind:this={card} aria-current="step">
+						{#each s.notes as l (l)}<p class="note">{sayOf(l)}</p>{/each}
+						<header>
+							<h1>{nameOfStep(s)}</h1>
+							<span>
+								{s.of > 1
+									? `${s.nth} of ${s.of} the same`
+									: blocks && saysTotal(blocks)
+										? ''
+										: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
+							</span>
+						</header>
+						{#if blocks}
+							<SetOut {blocks} />
 						{:else}
-							<button
-								class={{ step: true, past: past(i) }}
-								aria-label="{nameOfStep(s)}: {saidOf(s)}"
-								onclick={() => lookAt(i)}
-							>
-								<b>{s.kind === 'chain' ? 'Ch' : s.number}</b>
-								{#if short}
-									<span class="words">{saidOf(s)}</span>
-								{:else}
-									<SetOutShort
-										blocks={setOut(making.lines[s.line], terms).filter((b) => !('is' in b))}
-									/>
-								{/if}
-								<span class={{ mine: i === mine && !done }}>
-									{i === mine && !done ? 'My place' : past(i) ? 'Done' : s.count}
-								</span>
-							</button>
+							<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
 						{/if}
-					</li>
-				{/each}
+						{#each s.after as l (l)}<p class="note">{sayOf(l)}</p>{/each}
+						{#if i === steps.length - 1 && !s.after.length && !making.lines[s.line].notes.length}
+							<p class="soft">{sayAfter(making, rows)}</p>
+						{/if}
+						<p class="soft">Pattern: {making.lines[s.line].source}</p>
+						{#if color !== yarn.hex}
+							<p class="mine">
+								Your yarn: {shade ?? 'your own color'}{yarn.said
+									? `, where the pattern says ${yarn.said}`
+									: ''}
+							</p>
+						{/if}
+						{#if swap}
+							<p class="soft">
+								{joined
+									? 'To change color, finish the round before in the old yarn, then join it by pulling the new yarn through.'
+									: 'To change color, stop before the last pull through of the stitch before this, and do that pull with the new yarn.'}
+							</p>
+						{/if}
+						{#if lessons.length}
+							<div class="learn">
+								<p class="soft">Show me how to make a stitch</p>
+								<StitchButtons {lessons} opened={() => (playing = false)} />
+							</div>
+						{/if}
+						<div class="row">
+							<button aria-expanded={open} onclick={unfold}>
+								{open ? 'Hide the stitches' : 'Stitch by stitch'}
+							</button>
+							{#if saved}
+								<button onclick={() => ((playing = false), (editing = s.line))}>
+									Change this line
+								</button>
+								<button class="color" onclick={() => ((playing = false), (picking = true))}>
+									<Dot hex={color} />Yarn color
+								</button>
+							{/if}
+						</div>
+						{#if open}
+							<div class="stitch">
+								<h2>
+									{full
+										? 'Every stitch is made'
+										: short
+											? shortStitch(next.made, row, terms)
+											: sayStitch(next.made, row)}
+								</h2>
+								<p class="soft before">{before}</p>
+								<div class="by">
+									<button
+										aria-label="Back one stitch"
+										disabled={away ? into === 0 : now === 0}
+										onclick={() => stitch(beside - 1)}
+									>
+										<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+									</button>
+									<div class="slide">
+										<div class="track" aria-hidden="true">
+											{#each { length: repeats }, r (r)}
+												<i
+													style:--full="{Math.max(
+														0,
+														Math.min(1, (into / step.count) * repeats - r)
+													) * 100}%"
+												></i>
+											{/each}
+										</div>
+										<input
+											type="range"
+											aria-label="Stitch in this {s.kind === 'round' ? 'round' : 'row'}"
+											aria-valuetext={count}
+											min="0"
+											max={step.count - 1}
+											value={Math.min(into, step.count - 1)}
+											oninput={(e) => stitch(+e.currentTarget.value)}
+										/>
+									</div>
+									<button
+										aria-label="Forward one stitch"
+										disabled={away ? full : done}
+										onclick={() => stitch(beside + 1)}
+									>
+										<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+									</button>
+								</div>
+								<p class="soft count">{count}</p>
+								<h2>
+									{next.made.kind === 'decrease'
+										? 'How to join two stitches'
+										: `How to ${next.made.stitch === 'ch' ? 'chain' : `make a ${STITCH_NAMES[next.made.stitch][0]}`}`}
+								</h2>
+								<ol class="how">
+									{#each how as h (h)}<li>{h}</li>{/each}
+								</ol>
+							</div>
+						{/if}
+						<WordingSwitch />
+					</article>
+				</li>
+				{@render fold('after', on + 1, steps.length)}
 			</ol>
 		{/if}
 	</section>
@@ -696,6 +737,32 @@
 	}
 	.queue {
 		list-style: none;
+	}
+	.fold {
+		width: 100%;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto 1.4rem;
+		gap: 0.6rem;
+		align-items: center;
+		padding: 0.35rem 0.9rem;
+		background: none;
+		text-align: start;
+	}
+	.fold span {
+		font-size: 0.95rem;
+		font-weight: 400;
+		color: var(--soft);
+	}
+	.fold .mine {
+		color: var(--now);
+		font-weight: 700;
+	}
+	.fold svg {
+		width: 1.4rem;
+		height: 1.4rem;
+	}
+	.fold[aria-expanded='true'] svg {
+		transform: rotate(180deg);
 	}
 	.step {
 		width: 100%;
