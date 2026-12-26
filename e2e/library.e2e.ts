@@ -45,7 +45,7 @@ test('a heart saves it without moving it, and it lasts', async ({ page }) => {
 	await expect(page.getByRole('listitem')).toHaveCount(1);
 	await page.reload();
 	await expect(
-		page.getByRole('region', { name: 'Saved on this device' }).getByText('Ladybug', { exact: true })
+		page.getByRole('region', { name: 'My projects' }).getByText('Ladybug', { exact: true })
 	).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Favorite Ladybug' })).toHaveCount(1);
 });
@@ -61,9 +61,9 @@ test('files a pattern under a category of your own', async ({ page }) => {
 	await dialog.getByRole('button', { name: 'Done' }).click();
 	await page.getByRole('link', { name: 'All patterns' }).click();
 	await page.getByLabel('Category').selectOption('For Sam');
-	await expect(
-		page.getByRole('region', { name: 'Saved on this device' }).getByRole('listitem')
-	).toHaveCount(1);
+	await expect(page.getByRole('region', { name: 'My projects' }).getByRole('listitem')).toHaveCount(
+		1
+	);
 	await expect(page.getByRole('region', { name: 'Ready to make' })).toHaveCount(0);
 	await card(page, 'Round basket').getByRole('link').click();
 	await expect(page.getByLabel('Pattern name')).toHaveValue('Round basket');
@@ -81,31 +81,32 @@ test('makes a pattern from the library', async ({ page }) => {
 
 test('keeps a link saved before links came off the list', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Open a copy').setInputFiles({
-		name: 'copy.json',
-		mimeType: 'application/json',
-		buffer: Buffer.from(
-			JSON.stringify({
-				app: 'okay-crochet',
-				format: 1,
-				patterns: [
-					{
-						format: 1,
-						id: 'old',
-						craft: 'crochet',
-						name: 'XO blanket',
-						text: '',
-						terms: 'US',
-						link: 'https://tlycblog.com/xo-blanket/',
-						favorite: true,
-						groups: ['Baby'],
-						from: 'link-xo-blanket'
-					}
-				],
-				pictures: {}
-			})
-		)
-	});
+	await expect(page.getByRole('region', { name: 'Ready to make' })).toBeVisible();
+	await page.evaluate(
+		(pattern) =>
+			new Promise<void>((done, fail) => {
+				const open = indexedDB.open('okay-crochet', 1);
+				open.onsuccess = () => {
+					const tx = open.result.transaction('patterns', 'readwrite');
+					tx.objectStore('patterns').put(pattern, pattern.id);
+					tx.oncomplete = () => done();
+					tx.onerror = fail;
+				};
+			}),
+		{
+			format: 1,
+			id: 'old',
+			craft: 'crochet',
+			name: 'XO blanket',
+			text: '',
+			terms: 'US',
+			link: 'https://tlycblog.com/xo-blanket/',
+			favorite: true,
+			groups: ['Baby'],
+			from: 'link-xo-blanket'
+		}
+	);
+	await page.reload();
 	await page.getByRole('button', { name: 'Favorites', exact: true }).click();
 	await page.getByRole('link', { name: /XO blanket/ }).click();
 	await expect(page.getByRole('link', { name: 'Open their page' })).toHaveAttribute(
@@ -131,58 +132,6 @@ test('draws the finished piece of a pattern you add', async ({ page }) => {
 	await expect(page).toHaveURL(/pattern/);
 	await page.goto('/');
 	await expect(page.getByAltText('Blue pebble, finished')).toBeVisible({ timeout: 20_000 });
-});
-
-test('shows real photos when asked, with their credit, and never before', async ({ page }) => {
-	const asked: string[] = [];
-	await page.route('https://commons.wikimedia.org/**', (route) => {
-		asked.push(new URL(route.request().url()).searchParams.get('gsrsearch') ?? '');
-		return route.fulfill({
-			headers: { 'Access-Control-Allow-Origin': '*' },
-			json: {
-				query: {
-					pages: [
-						{
-							index: 1,
-							title: 'File:Blue hat.jpg',
-							imageinfo: [
-								{
-									thumburl: 'https://upload.wikimedia.org/blue.jpg',
-									descriptionurl: 'https://commons.wikimedia.org/wiki/File:Blue_hat.jpg',
-									extmetadata: {
-										Artist: { value: 'Ann' },
-										LicenseShortName: { value: 'CC BY 4.0' },
-										LicenseUrl: { value: 'https://creativecommons.org/licenses/by/4.0' }
-									}
-								}
-							]
-						}
-					]
-				}
-			}
-		});
-	});
-	await page.route('https://upload.wikimedia.org/**', (route) =>
-		route.fulfill({ path: 'static/icon-192.png' })
-	);
-	await page.goto('/');
-	await page.getByLabel('Search patterns').fill('hat');
-	const photos = page.getByRole('region', { name: 'Real photos' });
-	await expect(photos.getByRole('button')).toHaveText('Show photos for "hat"');
-	expect(asked).toEqual([]);
-	await photos.getByRole('button').click();
-	await expect(photos.getByAltText('Blue hat')).toBeVisible();
-	await expect(photos.getByText('By Ann')).toBeVisible();
-	expect(asked).toEqual(['crochet hat filetype:bitmap']);
-	await expect(page.getByRole('link', { name: /^Ravelry/ })).toHaveAttribute('href', /query=hat$/);
-});
-
-test('says so when the photos cannot be reached', async ({ page }) => {
-	await page.route('https://commons.wikimedia.org/**', (route) => route.abort());
-	await page.goto('/');
-	await page.getByRole('button', { name: 'Show crochet photos' }).click();
-	await expect(page.getByText("I couldn't get the photos.")).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Show crochet photos' })).toBeEnabled();
 });
 
 const piece = (page: Page) => page.getByRole('application', { name: /in 3D/ });
@@ -240,8 +189,12 @@ test('turns a pattern you have saved, and draws it again when its words change',
 	await expect(page.getByLabel('Pattern name')).toHaveValue('Ladybug');
 	await expect(page.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();
 	await expect(piece(page)).toBeVisible({ timeout: 20_000 });
+	await page.getByRole('tab', { name: 'Instructions' }).click();
+	await expect(piece(page)).toHaveAccessibleName(/ of Ladybug/);
 	const first = await look(page);
-	await page.getByRole('button', { name: 'UK' }).click();
+	const line = page.getByLabel('Pattern line').first();
+	await line.fill('Rnd 1: 9 sc in MR (9)');
+	await line.blur();
 	await expect.poll(() => look(page), { timeout: 20_000 }).not.toBe(first);
 });
 

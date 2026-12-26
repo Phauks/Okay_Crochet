@@ -1,6 +1,7 @@
 import { parsePattern, type Terms } from '#lib/core/crochet/parse.ts';
 import type { Part, Pattern } from '#lib/core/crochet/pattern.ts';
 import { samePlace } from '#lib/core/crochet/place.ts';
+import { findTerms } from '#lib/core/crochet/terms.ts';
 import { workPart, type Worked } from '#lib/core/crochet/work.ts';
 import { replaceLine } from '#lib/core/library/replace-line.ts';
 import type { SavedPattern } from '#lib/core/library/saved.ts';
@@ -49,11 +50,18 @@ export function withLine(text: string, { parts, finishing }: Pattern, at: Spot, 
 
 const named = (part: Part) => `${part.name.toLowerCase()} ${part.copy?.at ?? 1}`;
 
+/** The terms once the words change: worked out again, unless they were picked or came with it. */
+const termsAfter = (saved: SavedPattern, text: string): Terms =>
+	saved.termsChosen || saved.from ? saved.terms : (findTerms(text) ?? saved.terms);
+
 /** What to store after the words or terms change, with your place kept in every part. */
 export function changed(
 	saved: SavedPattern,
-	now: { text?: string; terms?: Terms }
+	to: { text?: string; terms?: Terms }
 ): Partial<SavedPattern> {
+	const now: Partial<SavedPattern> = to.terms
+		? { ...to, termsChosen: true }
+		: { ...to, terms: termsAfter(saved, to.text ?? saved.text) };
 	const was = readPattern(saved);
 	const next = readPattern({ ...saved, ...now });
 	const { parts } = was.pattern;

@@ -16,6 +16,7 @@
 	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
 	import PatternPage from '../about/PatternPage.svelte';
 	import { open } from '../about/tabs.ts';
+	import TermsNote from '../terms/TermsNote.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 
@@ -138,22 +139,11 @@
 		<div class="row">
 			<Heart {saved} words />
 			<button onclick={() => (sorting = true)}>Categories</button>
-			<div class="terms" role="group" aria-label="Terms">
-				<button
-					aria-pressed={terms === 'US'}
-					onclick={() => library.change(saved.id, changed(saved, { terms: 'US' }))}
-				>
-					US
-				</button>
-				<button
-					aria-pressed={terms === 'UK'}
-					onclick={() => library.change(saved.id, changed(saved, { terms: 'UK' }))}
-				>
-					UK
-				</button>
-			</div>
 		</div>
-		{#if !offered}<h1>{status}</h1>{/if}
+		{#if !offered}
+			<h1>{status}</h1>
+			<TermsNote {saved} />
+		{/if}
 		{#if saved.sure < SURE_ENOUGH}<p class="blurry">
 				This photo looks too blurry to read well. Try again closer up, in better light, or one
 				column at a time.
@@ -236,10 +226,6 @@
 </dialog>
 
 <style>
-	.terms {
-		display: flex;
-		gap: 0.25rem;
-	}
 	h1 {
 		font-size: clamp(1.4rem, 4.5vw, 2rem);
 	}

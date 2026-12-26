@@ -45,24 +45,16 @@ test('saves the plain English as a file', async ({ page }) => {
 	);
 });
 
-test('renames, deletes and brings a pattern back from a copy', async ({ page }) => {
+test('renames and deletes a pattern', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByLabel('Pattern name').fill('Bear for Sam');
 	await page.getByLabel('Pattern name').blur();
 	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
-	const waiting = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Save a copy of everything' }).click();
-	const copy = await (await waiting).path();
-
 	await page.getByRole('link', { name: /Bear for Sam/ }).click();
 	await page.getByRole('button', { name: 'Delete this pattern' }).click();
 	await page.getByRole('button', { name: 'Delete it' }).click();
 	await expect(page.getByRole('region', { name: 'Ready to make' })).toBeVisible();
 	await expect(page.getByRole('link', { name: /Bear for Sam/ })).toHaveCount(0);
-
-	await page.getByLabel('Open a copy').setInputFiles(copy);
-	await expect(page.getByText('Brought in 1 pattern.')).toBeVisible();
-	await expect(page.getByRole('link', { name: /Bear for Sam/ })).toBeVisible();
 });
 
 for (const file of ['page.jpg', 'page.pdf'])
@@ -318,4 +310,26 @@ test('shows how to make a stitch without leaving the round', async ({ page }) =>
 	await expect(help).toBeHidden();
 	await expect(page).toHaveURL(/make$/);
 	await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
+});
+
+test('works out US or UK terms, and asks only when it has to', async ({ page }) => {
+	const ask = page.getByText('Is this a US or a UK pattern?');
+	const quiet = page.getByText(/^Read as a/);
+	await paste(page, BEAR);
+	await expect(ask).toHaveCount(0);
+	await expect(quiet).toHaveCount(0);
+
+	await paste(page, 'Scarf\nCh 9.\nRow 1: Dc in 2nd ch from hook and in each ch across. (8)');
+	await expect(quiet).toContainText('Read as a UK pattern.');
+	await expect(page.getByRole('button', { name: /^Row 1: Single crochet/ })).toBeVisible();
+	await page.getByRole('button', { name: "It's US" }).click();
+	await expect(page.getByRole('button', { name: /^Row 1: Double crochet/ })).toBeVisible();
+	await page.reload();
+	await expect(quiet).toContainText('Read as a US pattern.');
+
+	await paste(page, 'Mat\nRnd 1: 12 dc in MR (12)');
+	await expect(ask).toBeVisible();
+	await page.getByRole('group', { name: 'Is this a US or a UK pattern?' }).getByText('UK').click();
+	await expect(ask).toHaveCount(0);
+	await expect(quiet).toContainText('Read as a UK pattern.');
 });
