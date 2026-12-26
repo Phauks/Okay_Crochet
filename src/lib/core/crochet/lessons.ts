@@ -1,0 +1,227 @@
+/**
+ * How to make each stitch, and simple fabrics and shapes to make with them. Every lesson has a
+ * small pattern to practise, written for this app, which the walkthrough and the 3D piece read
+ * like any other pattern.
+ *
+ * The steps were checked against vogueknitting.com (Learn to Crochet: Basic Stitches) and
+ * lionbrand.com (How to Crochet), and lemon peel against desertblossomcrafts.com, on 2026-12-26.
+ * Neither of the first two describes half double crochet, increasing or decreasing.
+ */
+import { HOW_TO, TOGETHER } from './english.ts';
+
+export interface Lesson {
+	id: string;
+	kind: 'stitch' | 'fabric';
+	name: string;
+	/** What it's for, in a line. */
+	what: string;
+	/** What patterns call it, in US and UK terms. */
+	short?: { us: string; uk: string; ukName?: string };
+	steps: string[];
+	practice: string;
+}
+
+const flat = (chains: number, stitch: string, from: string, up: string, rows: number) =>
+	`Ch ${chains}.
+Row 1: ${stitch} in ${from} ch from hook and in each ch across, turn. (12)
+Rows 2-${rows}: ${up}, ${stitch} in each st across, turn. (12)`;
+
+const SC_SQUARE = flat(13, 'sc', '2nd', 'Ch 1', 11);
+const HDC_SQUARE = flat(14, 'hdc', '3rd', 'Ch 2', 8);
+const DC_SQUARE = flat(15, 'dc', '4th', 'Ch 3 (does not count as a st)', 6);
+
+const CIRCLE = `Rnd 1: 6 sc in MR (6)
+Rnd 2: inc x 6 (12)
+Rnd 3: (1 sc, inc) x 6 (18)
+Rnd 4: (2 sc, inc) x 6 (24)
+Rnd 5: (3 sc, inc) x 6 (30)
+Rnd 6: (4 sc, inc) x 6 (36)`;
+
+export const LESSONS: readonly Lesson[] = [
+	{
+		id: 'chain',
+		kind: 'stitch',
+		name: 'Chain',
+		what: 'The first row of anything flat, and how you get up to height for a new row.',
+		short: { us: 'ch', uk: 'ch' },
+		steps: [
+			'Put a slip knot on the hook. It never counts as a chain.',
+			...HOW_TO.ch,
+			'Keep the loops loose enough to get the hook back in.'
+		],
+		practice: 'Ch 12.'
+	},
+	{
+		id: 'magic-ring',
+		kind: 'stitch',
+		name: 'Magic ring',
+		what: 'A loop you pull shut, so a round piece starts with no hole.',
+		short: { us: 'MR', uk: 'MR' },
+		steps: [
+			'Loop the yarn around two fingers, with the tail in front.',
+			'Push the hook under the loop, catch the yarn and pull it back through.',
+			'Chain 1 to hold it.',
+			'Work the first round into the ring, over the tail as well.',
+			'Pull the tail to close the hole.'
+		],
+		practice: 'Rnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)'
+	},
+	{
+		id: 'slip-stitch',
+		kind: 'stitch',
+		name: 'Slip stitch',
+		what: 'The flattest stitch. It joins a round, or moves you along without adding height.',
+		short: { us: 'sl st', uk: 'ss' },
+		steps: HOW_TO.slst,
+		practice: `${flat(13, 'sc', '2nd', 'Ch 1', 4)}
+Row 5: Sl st in each st across. (12)`
+	},
+	{
+		id: 'single-crochet',
+		kind: 'stitch',
+		name: 'Single crochet',
+		what: 'Short and firm. Most stuffed toys are made of it.',
+		short: { us: 'sc', uk: 'dc', ukName: 'double crochet' },
+		steps: HOW_TO.sc,
+		practice: SC_SQUARE
+	},
+	{
+		id: 'half-double-crochet',
+		kind: 'stitch',
+		name: 'Half double crochet',
+		what: 'A little taller and softer than single crochet.',
+		short: { us: 'hdc', uk: 'htr', ukName: 'half treble crochet' },
+		steps: HOW_TO.hdc,
+		practice: HDC_SQUARE
+	},
+	{
+		id: 'double-crochet',
+		kind: 'stitch',
+		name: 'Double crochet',
+		what: 'Tall and quick. Common in blankets and clothes.',
+		short: { us: 'dc', uk: 'tr', ukName: 'treble crochet' },
+		steps: HOW_TO.dc,
+		practice: DC_SQUARE
+	},
+	{
+		id: 'treble-crochet',
+		kind: 'stitch',
+		name: 'Treble crochet',
+		what: 'Taller still, for open, floppy fabric.',
+		short: { us: 'tr', uk: 'dtr', ukName: 'double treble crochet' },
+		steps: HOW_TO.tr,
+		practice: flat(16, 'tr', '5th', 'Ch 4 (does not count as a st)', 4)
+	},
+	{
+		id: 'increase',
+		kind: 'stitch',
+		name: 'Increase',
+		what: 'Two stitches in one place, to make the piece wider.',
+		short: { us: 'inc', uk: 'inc' },
+		steps: [
+			'Work a stitch as usual.',
+			'Push the hook into the same place again and work another.',
+			'You now have 1 more stitch than before.'
+		],
+		practice: CIRCLE
+	},
+	{
+		id: 'decrease',
+		kind: 'stitch',
+		name: 'Decrease',
+		what: 'Two stitches joined into one, to make the piece narrower. Often just "dec".',
+		short: { us: 'sc2tog', uk: 'dc2tog' },
+		steps: TOGETHER,
+		practice: `Rnd 1: 6 sc in MR (6)
+Rnd 2: inc x 6 (12)
+Rnd 3: (1 sc, inc) x 6 (18)
+Rnds 4-5: sc in each st around (18)
+Rnd 6: (1 sc, dec) x 6 (12)
+Rnd 7: dec x 6 (6)`
+	},
+	{
+		id: 'firm-square',
+		kind: 'fabric',
+		name: 'Firm square',
+		what: 'Single crochet, back and forth. Good for coasters, bags and dishcloths.',
+		steps: [
+			'Chain 1 more than the stitches you want.',
+			'Skip the chain nearest the hook, then work 1 single crochet in each chain.',
+			'Turn, chain 1, and work 1 single crochet in every stitch. Repeat until it is square.'
+		],
+		practice: SC_SQUARE
+	},
+	{
+		id: 'soft-square',
+		kind: 'fabric',
+		name: 'Soft square',
+		what: 'Double crochet, back and forth. It drapes, so it suits scarves and blankets.',
+		steps: [
+			'Chain 3 more than the stitches you want.',
+			'Skip the 3 chains nearest the hook, then work 1 double crochet in each chain.',
+			'Turn, chain 3, and work 1 double crochet in every stitch.',
+			"Some patterns count the 3 chains as a stitch. This one doesn't, so there's less to keep track of."
+		],
+		practice: DC_SQUARE
+	},
+	{
+		id: 'lemon-peel',
+		kind: 'fabric',
+		name: 'Lemon peel',
+		what: 'Short and tall stitches in turn, for a pebbly texture that looks the same on both sides.',
+		steps: [
+			'Start with an even number of stitches and one row of single crochet.',
+			'Work a single crochet, then a double crochet, all the way along.',
+			'On the next row, a single crochet goes into each double and a double into each single.'
+		],
+		practice: `Ch 13.
+Row 1: Sc in 2nd ch from hook and in each ch across, turn. (12)
+Rows 2-9: Ch 1, *sc in next st, dc in next st; rep from * to end, turn. (12)`
+	},
+	{
+		id: 'open-mesh',
+		kind: 'fabric',
+		name: 'Open mesh',
+		what: 'Tall stitches with gaps between, for light scarves and market bags.',
+		steps: [
+			'Start with an odd number of stitches and one row of single crochet.',
+			'Work a double crochet in the first stitch.',
+			'Chain 1, skip a stitch, and work a double crochet in the next. Repeat to the end.',
+			'On the next row, put the doubles on top of the doubles, so the gaps line up.'
+		],
+		practice: `Ch 14.
+Row 1: Sc in 2nd ch from hook and in each ch across, turn. (13)
+Rows 2-6: Ch 3 (does not count as a st), dc in next st, *ch 1, sk 1, dc in next st; rep from * to end, turn. (13)`
+	},
+	{
+		id: 'flat-circle',
+		kind: 'fabric',
+		name: 'Flat circle',
+		what: 'The start of most hats, baskets and toys.',
+		steps: [
+			'Work 6 single crochets into a magic ring.',
+			'Add 6 stitches in every round, spread evenly.',
+			'Each round has 1 more plain stitch between the increases than the last.'
+		],
+		practice: CIRCLE
+	},
+	{
+		id: 'ball',
+		kind: 'fabric',
+		name: 'Ball',
+		what: 'A circle that grows, stays the same, then shrinks. Toys are mostly this.',
+		steps: [
+			'Work a flat circle until it is as wide as you want.',
+			'Work rounds with no increases to build the sides.',
+			'Take away 6 stitches in every round, stuffing it before the hole gets small.'
+		],
+		practice: `Rnd 1: 6 sc in MR (6)
+Rnd 2: inc x 6 (12)
+Rnd 3: (1 sc, inc) x 6 (18)
+Rnd 4: (2 sc, inc) x 6 (24)
+Rnds 5-8: sc in each st around (24)
+Rnd 9: (2 sc, dec) x 6 (18)
+Rnd 10: (1 sc, dec) x 6 (12)
+Rnd 11: dec x 6 (6)`
+	}
+];

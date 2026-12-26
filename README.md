@@ -1,23 +1,31 @@
 # Okay Crochet
 
-Turns crochet patterns into plain English, walks you through them, and shows the piece growing stitch by stitch in 3D.
+Turns crochet patterns into plain English, walks you through them one stitch at a time, and shows the piece growing in 3D. For crochet.trevorgoldsmith.dev.
 
-Only a spike so far, in `spike/`: a working mockup in Svelte 5, TypeScript, Threlte and Three.js.
+SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cloudflare Worker, set up like [Grimbinder](https://github.com/Phauks/Grimbinder).
+
+- **No AI, and nothing to pay.** Photos are read on the device by Tesseract, PDFs by pdf.js. Nothing is uploaded.
+- **Patterns are saved on the device**, in IndexedDB, with corrections and your place. "Save a copy of everything" makes a file to keep or move.
+- **It works offline** once it has been opened. The photo and PDF reader (about 8 MB) is stored the first time it's used.
 
 ```
-spike/src/lib/core/      pure TypeScript, no Svelte or DOM
-  pattern.ts             the pattern as data
-  parse.ts               written instructions to data (US and UK terms)
-  work.ts                works each stitch and checks the counts
-  english.ts             data to plain English
-  shape.ts               where every stitch sits in 3D
-  even-light.ts          evens out the light and straightens a photo
-  page-lines.ts          puts the words read off a page back in order, column by column
-spike/src/lib/features/  the add, check and make screens, and read-file.ts
+src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
+  reading/               photos and words on a page back into lines, for any craft
+  library/               a saved pattern, and the file that holds a copy of them all
+  crochet/               everything that knows crochet
+    parse.ts             written instructions to data (US and UK terms)
+    work.ts              works each stitch and checks the counts
+    english.ts           data to plain English
+    shape.ts             where every stitch sits in 3D
+    lessons.ts           how to make each stitch and simple fabric, with a practice piece
+src/lib/features/        the screens
+src/routes/              their addresses
+src/service-worker.ts    keeps the app on the device
+worker/                  answers addresses that aren't a file
 ```
 
-The app uses no AI. Photos are read on the device by Tesseract and PDFs by pdf.js, and nothing is uploaded.
+## Commands
 
-In `spike/`: `npm install --legacy-peer-deps`, then `npm run dev`, `npm test`, `npm run check` or `npm run build` (`dist/index.html`, with the readers in `dist/reader/`). npm 10 crashed resolving peer dependencies without that flag.
+`npm install`, then `npm run dev`. `npm run verify` runs the type check, lint and unit tests. `npm run build` and then `npm run e2e` runs the browser tests against the build.
 
-The sample patterns were written for this project. No code comes from CrochetPARADE or other GPL projects.
+The sample and practice patterns were written for this project. No code comes from CrochetPARADE or other GPL projects.

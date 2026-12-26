@@ -1,0 +1,10 @@
+// One Worker serves the static build. Asking for a file is free and never runs the Worker; only
+// an address with no file does (developers.cloudflare.com/workers/static-assets/billing-and-limitations/).
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "okay-crochet",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-10-01",
+	"assets": { "directory": "./build", "binding": "ASSETS", "not_found_handling": "none" },
+	"routes": [{ "pattern": "crochet.trevorgoldsmith.dev", "custom_domain": true }]
+}

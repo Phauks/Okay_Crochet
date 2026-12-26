@@ -1,0 +1,84 @@
+/**
+ * A pattern as it is kept on the device: the words, with any corrections, and the place reached.
+ * The plain English and the 3D piece are worked out from the words each time, so they always
+ * match them. `craft` says which reader the words need; crochet is the only one so far.
+ */
+export const FORMAT = 1;
+export type Craft = 'crochet';
+
+export interface SavedPattern {
+	format: typeof FORMAT;
+	id: string;
+	craft: Craft;
+	name: string;
+	text: string;
+	/** The words as they first arrived, before any corrections. */
+	original: string;
+	terms: 'US' | 'UK';
+	/** How sure the reader was of a photo, 0 to 100. */
+	sure: number;
+	/** The part being made. */
+	part: number;
+	/** Stitches made so far in each part. */
+	places: number[];
+	created: number;
+	opened: number;
+}
+
+export function newSaved(
+	from: Pick<SavedPattern, 'text' | 'terms'> & Partial<SavedPattern>,
+	id: string,
+	now: number
+): SavedPattern {
+	return {
+		craft: 'crochet',
+		name: nameOf(from.text),
+		original: from.text,
+		sure: 100,
+		part: 0,
+		places: [],
+		created: now,
+		opened: now,
+		...from,
+		format: FORMAT,
+		id
+	};
+}
+
+/** The title a page most likely starts with. */
+export function nameOf(text: string): string {
+	const first =
+		text
+			.split(/\r?\n/)
+			.find((l) => l.trim())
+			?.trim() ?? '';
+	const title = first.length <= 60 && !/^\W*(rnds?|rounds?|rows?|r|ch|chain)\b\s*\d/i.test(first);
+	return (title && first.replace(/[:.]$/, '')) || 'My pattern';
+}
+
+const count = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+
+/** The pattern in stored or shared data, or undefined when this build can't read it. */
+export function readSaved(json: unknown): SavedPattern | undefined {
+	if (typeof json !== 'object' || json === null) return undefined;
+	const p = json as Record<string, unknown>;
+	const { id, name, text, terms } = p;
+	if (p.format !== FORMAT || p.craft !== 'crochet') return undefined;
+	if (typeof id !== 'string' || !id || typeof name !== 'string' || typeof text !== 'string')
+		return undefined;
+	if (terms !== 'US' && terms !== 'UK') return undefined;
+	return {
+		format: FORMAT,
+		id,
+		craft: 'crochet',
+		name,
+		text,
+		original: typeof p.original === 'string' ? p.original : text,
+		terms,
+		sure: count(p.sure) ? p.sure : 100,
+		part: count(p.part) ? Math.floor(p.part) : 0,
+		places: Array.isArray(p.places) ? p.places.map((n) => (count(n) ? Math.floor(n) : 0)) : [],
+		created: count(p.created) ? p.created : 0,
+		opened: count(p.opened) ? p.opened : 0
+	};
+}

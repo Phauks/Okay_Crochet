@@ -1,0 +1,10 @@
+# Working on Okay Crochet
+
+- Read `README.md` for the stack, layout and commands.
+- No AI models in the app, free ones included, and nothing that costs money to run (Trevor, 2026-12-25). Tesseract and pdf.js run on the device.
+- `src/lib/core` is pure TypeScript. Crochet lives in `core/crochet`; `core/reading` and `core/library` never import it, because knitting or origami may come later (Trevor, 2026-12-26).
+- A line the parser can't read is flagged, never guessed. Every new way of writing a stitch gets a test in `crochet.test.ts`.
+- Never copy code from CrochetPARADE or other GPL projects, or put someone else's pattern in the repository.
+- Grimbinder's rules for screens apply: every screen has a way back, controls are at least 44px, nothing on screen jumps when something appears, and text people see says "device" and "choose" or "press", uses contractions, and has no em dash or pipe.
+- Saved patterns carry `format`. Read an older one or leave it alone; never drop one silently.
+- Before pushing: `npm run verify`, and `npm run build && npm run e2e` for a change to a screen.
