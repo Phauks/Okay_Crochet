@@ -240,7 +240,9 @@ test('turns a pattern you have saved, and draws it again when its words change',
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
 	await expect(piece(page)).toBeVisible({ timeout: 20_000 });
 	const first = await look(page);
-	await page.getByRole('button', { name: 'UK' }).click();
+	const line = page.getByLabel('Pattern line').first();
+	await line.fill('Rnd 1: 9 sc in MR (9)');
+	await line.blur();
 	await expect.poll(() => look(page), { timeout: 20_000 }).not.toBe(first);
 });
 
