@@ -21,13 +21,11 @@ export interface Card extends Findable {
 export const lessonsOf = (text: string, terms: SavedPattern['terms']) =>
 	lessonsFor(text, terms).flatMap((id) => LESSONS.find((l) => l.id === id) ?? []);
 
-const stitchWords = (text: string | undefined, terms: SavedPattern['terms']) =>
-	text ? lessonsOf(text, terms).map((l) => `${l.name} ${l.short?.us ?? ''}`) : [];
+const stitchWords = (text: string, terms: SavedPattern['terms']) =>
+	lessonsOf(text, terms).map((l) => `${l.name} ${l.short?.us ?? ''}`);
 
 const aboutEntry = (e: Entry) =>
-	[e.what, e.words, e.level, e.link?.by, ...(e.needs ?? []), ...stitchWords(e.text, e.terms)].join(
-		' '
-	);
+	[e.what, e.words, e.level, ...(e.needs ?? []), ...stitchWords(e.text, e.terms)].join(' ');
 
 let offered: Card[] | undefined;
 /** The app's own list, worked out the first time it's asked for. */
@@ -39,19 +37,24 @@ export const offeredCards = (): Card[] =>
 		groups: entry.groups,
 		about: aboutEntry(entry),
 		href: `/library/${entry.id}`,
-		note: entry.link ? `By ${entry.link.by}` : entry.what,
+		note: entry.what,
 		share: 0
 	})));
+
+/** The library once listed links to other sites. Any that were saved are still kept. */
+export const onlyLink = (saved: SavedPattern): saved is SavedPattern & { link: string } =>
+	!saved.text && !!saved.link;
+export const siteOf = (link: string) => new URL(link).hostname.replace(/^www\./, '');
 
 export function savedCard(saved: SavedPattern): Card {
 	const entry = entryOf(saved.from);
 	const base = { key: saved.id, saved, entry, name: saved.name, groups: saved.groups ?? [] };
-	if (!saved.text && entry)
+	if (onlyLink(saved))
 		return {
 			...base,
-			about: aboutEntry(entry),
-			href: `/library/${entry.id}`,
-			note: `By ${entry.link?.by}`,
+			about: siteOf(saved.link),
+			href: `/pattern/${saved.id}`,
+			note: `On ${siteOf(saved.link)}`,
 			share: 0
 		};
 	const { made, of } = progress(saved, readPattern(saved));

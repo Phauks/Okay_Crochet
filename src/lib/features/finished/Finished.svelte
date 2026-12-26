@@ -64,9 +64,9 @@
 		/>
 	{:else if drawn}
 		<img src={drawn} alt="{name}, finished" width="480" height="480" />
-	{:else if !text && entry?.link}
+	{:else if !text && saved?.link}
 		<p>
-			Photo at<br /><b>{new URL(entry.link.href).hostname.replace(/^www\./, '')}</b>
+			Photo at<br /><b>{new URL(saved.link).hostname.replace(/^www\./, '')}</b>
 		</p>
 	{:else if failed}
 		<p>No picture yet</p>
