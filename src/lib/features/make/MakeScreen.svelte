@@ -6,7 +6,7 @@
 	import { howTo, sayAfter, sayBefore, sayPart, sayStitch } from '#lib/core/crochet/english.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import { saysTotal, setOut } from '#lib/core/crochet/set-out.ts';
-	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
+	import { nameOf } from '#lib/core/crochet/bunch.ts';
 	import { shadeName } from '#lib/core/crochet/yarn.ts';
 	import { howFar, nameOfStep, stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
 	import { fillingOf } from '#lib/core/crochet/filling.ts';
@@ -626,7 +626,7 @@
 								<h2>
 									{next.made.kind === 'decrease'
 										? 'How to join two stitches'
-										: `How to ${next.made.stitch === 'ch' ? 'chain' : `make a ${STITCH_NAMES[next.made.stitch][0]}`}`}
+										: `How to ${next.made.stitch === 'ch' ? 'chain' : `make a ${nameOf(next.made)[0]}`}`}
 								</h2>
 								<ol class="how">
 									{#each how as h (h)}<li>{h}</li>{/each}

@@ -9,7 +9,8 @@
  * meet.ribblr.com topic 216039) mostly report 37 to 46 single crochets a minute, and that was
  * without stopping to read or count. The slower paces, and the minutes for finishing, are guesses.
  */
-import type { MadeRow, Pattern, Stitch } from './pattern.ts';
+import { BUNCH_NAMES } from './bunch.ts';
+import type { Made, MadeRow, Pattern, Stitch } from './pattern.ts';
 import type { Worked } from './work.ts';
 
 export const LEVELS = [
@@ -45,7 +46,11 @@ const some = (n: number, one: string, many = `${one}s`) =>
 export function difficultyOf({ parts }: Pattern, worked: readonly Worked[]): Difficulty {
 	const all = worked.flatMap((w) => w.rows);
 	const made = all.flatMap((r) => r.made);
-	const kinds = [...new Set(made.flatMap((m) => MAIN[m.stitch] ?? []))];
+	const kinds = [
+		...new Set(
+			made.flatMap((m) => (m.bunch ? BUNCH_NAMES[m.bunch.kind][0] : (MAIN[m.stitch] ?? [])))
+		)
+	];
 	const more = made.some((m) => m.kind === 'increase');
 	const fewer = made.some((m) => m.kind === 'decrease');
 	const mixed = all.filter(isMixed).length;
@@ -108,11 +113,18 @@ export function difficultyOf({ parts }: Pattern, worked: readonly Worked[]): Dif
 /** More than one kind of stitch in a row, or gaps left on purpose. */
 function isMixed(row: MadeRow): boolean {
 	if (row.kind === 'chain') return false;
-	return new Set(row.made.map((m) => m.stitch)).size > 1;
+	return new Set(row.made.map((m) => m.bunch?.kind ?? m.stitch)).size > 1;
 }
 
 /** Work in each stitch, against a single crochet: about how many times the yarn is pulled through. */
 const WORK: Record<Stitch, number> = { ch: 0.5, slst: 0.5, sc: 1, hdc: 1.25, dc: 1.5, tr: 2 };
+const workIn = ({ stitch, bunch }: Made): number =>
+	!bunch
+		? WORK[stitch]
+		: // Each part of a popcorn is a whole stitch. The others stop one pull short, and end with one for all.
+			bunch.kind === 'popcorn'
+			? bunch.of * WORK[stitch] + 0.5
+			: bunch.of * (WORK[stitch] - 0.5) + 0.5;
 export const PACES = [
 	{ rate: 8, name: 'Just learning' },
 	{ rate: 12, name: 'Taking my time' },
@@ -131,11 +143,11 @@ export interface Time {
 export function timeFor({ finishing }: Pattern, worked: readonly Worked[], rate: number): Time {
 	const made = worked.flatMap((w) => w.rows.flatMap((r) => r.made));
 	const pieces = worked.filter((w) => w.rows.length).length;
-	const tall = made.some((m) => WORK[m.stitch] !== 1);
+	const tall = made.some((m) => workIn(m) !== 1);
 	const working = [
 		{
 			what: `${some(made.length, 'stitch', 'stitches')}, at ${rate} single crochets a minute${tall ? ', with taller stitches counted as slower and chains as quicker' : ''}`,
-			minutes: made.reduce((n, m) => n + WORK[m.stitch], 0) / rate
+			minutes: made.reduce((n, m) => n + workIn(m), 0) / rate
 		},
 		{
 			what: `${some(pieces, 'piece')} to start and fasten off, at ${EACH_PIECE} minutes each`,

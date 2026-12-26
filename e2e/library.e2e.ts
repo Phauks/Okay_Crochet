@@ -244,3 +244,13 @@ test('shows everything about a pattern before you make it', async ({ page }) => 
 	await page.getByRole('link', { name: 'Back to Patterns' }).click();
 	await expect(page.getByRole('heading', { name: 'Patterns', level: 1 })).toBeVisible();
 });
+
+test('sets a granny square corner out as one place, and opens how to make it', async ({ page }) => {
+	await page.goto('/learn/granny-square/practise');
+	await page.getByRole('button', { name: 'Round 1 done' }).click();
+	await expect(page.getByText('In the next chain-2 space').first()).toBeVisible();
+	await page.goto('/learn/bobble');
+	await expect(page.getByRole('heading', { name: 'Bobble', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Whole piece' }).click();
+	await expect(page.getByText('Step 1 of 4')).toHaveCount(0);
+});

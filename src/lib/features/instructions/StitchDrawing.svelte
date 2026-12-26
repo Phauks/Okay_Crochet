@@ -28,8 +28,23 @@
 
 <script lang="ts">
 	let { drawing: d }: { drawing: Drawing } = $props();
-	const top = $derived(d.of === 'stitches' ? Math.min(9, FOOT - HEIGHT[d.stitch] - 4) : 0);
+	const top = $derived(
+		d.of === 'stitches' || d.of === 'space' ? Math.min(9, FOOT - HEIGHT[d.stitch] - 4) : 0
+	);
 </script>
+
+{#snippet stitch(kind: keyof typeof HEIGHT, bunch: boolean, x: number, foot = FOOT)}
+	{const y = $derived(foot - HEIGHT[kind])}
+	{#if bunch}
+		<!-- Several stitches from one place that close into one: a bump. -->
+		<path
+			class="made bump"
+			d="M{x} {foot}C{x - 13} {foot - 6} {x - 9} {y} {x} {y}S{x + 13} {foot - 6} {x} {foot}V{y}"
+		/>
+	{:else}
+		<path class="made" d="M{x - 6} {y}L{x} {foot}L{x + 6} {y}" />
+	{/if}
+{/snippet}
 
 <!-- The words beside it say the same thing, so it's left out for anyone listening. -->
 {#if d.of === 'stitches'}
@@ -46,13 +61,29 @@
 			{/each}
 			{#each unit.below as b (b)}<circle class="dot" cx={b} cy={DOT} r="5" />{/each}
 			{#each unit.made as x (x)}
-				{const y = $derived(FOOT - HEIGHT[d.stitch])}
-				<path class="made" d="M{x - 6} {y}L{x} {FOOT}L{x + 6} {y}" />
+				{@render stitch(d.stitch, !!d.bunch, x)}
 			{/each}
 		{/each}
 		{#if more}
 			{#each [-15, -7, 1] as x (x)}<circle class="more" cx={width - 7 + x} cy="24" r="2.6" />{/each}
 		{/if}
+	</svg>
+{:else if d.of === 'space'}
+	{const shown = $derived(Math.min(d.count, MOST))}
+	{const width = $derived(Math.max(shown, 2) * GAP)}
+	<svg
+		viewBox="0 {top} {width} {54 - top}"
+		style:width="{width * 0.6}px"
+		style:max-width="100%"
+		aria-hidden="true"
+	>
+		<!-- The chain they go around, and the gap under it. -->
+		<path class="thin" d="M6 50Q{width / 2} 26 {width - 6} 50" />
+		{#each { length: shown }, i (i)}
+			{const x = $derived(width / 2 + (i - (shown - 1) / 2) * GAP)}
+			<path class="thin" d="M{width / 2 + (x - width / 2) * 0.35} 48L{x} {FOOT}" />
+			{@render stitch(d.stitch, !!d.bunch, x)}
+		{/each}
 	</svg>
 {:else if d.of === 'ring'}
 	<svg class="square" viewBox="0 0 48 48" aria-hidden="true">
@@ -115,6 +146,9 @@
 	}
 	.link {
 		stroke-width: 4.5;
+	}
+	.bump {
+		stroke-width: 4;
 	}
 	.thin,
 	.empty,

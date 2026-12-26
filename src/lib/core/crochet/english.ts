@@ -1,7 +1,8 @@
 /** Says what to do at each stitch, the way a patient friend would. Whole lines are said in `exact.ts`. */
+import { nameOf } from './bunch.ts';
 import { sayLine, sayNote } from './exact.ts';
 import type { Terms } from './parse.ts';
-import type { Line, Made, MadeRow, Part, Pattern, Stitch } from './pattern.ts';
+import type { Bunch, Line, Made, MadeRow, Part, Pattern, Stitch } from './pattern.ts';
 import { notesBefore } from './steps.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
 import type { Worked } from './work.ts';
@@ -49,15 +50,42 @@ const TALL_TOGETHER: string[] = [
 	'Wrap the yarn and pull it through all 3. Two stitches are now one.'
 ];
 
+/** A bobble and the like, with its numbers. A puff is made of long loops, and so is any made of half doubles. */
+export function howToBunch({ kind, of }: Bunch, stitch: Stitch): string[] {
+	const more = of - 1 === 1 ? 'once more' : `${of - 1} more times`;
+	const wrap = stitch === 'tr' ? 'Wrap the yarn twice' : 'Wrap the yarn';
+	if (kind === 'popcorn')
+		return [
+			`Make ${some(of, stitch)} in the same place.`,
+			'Take the hook out of the loop, and push it into the top of the first one.',
+			'Put the loop back on the hook.',
+			`Pull it through. The ${of} fold up into 1 stitch.`
+		];
+	if (stitch === 'hdc')
+		return [
+			`${wrap}, then push the hook into the stitch and pull up a long loop. You have 3 loops.`,
+			`Do that ${more} in the same place. You have ${of * 2 + 1} loops.`,
+			`Wrap the yarn and pull it through all ${of * 2 + 1}. It counts as 1 stitch.`
+		];
+	return [
+		`${wrap}, then push the hook into the stitch and pull up a loop.`,
+		`Wrap the yarn and pull it through 2 loops${stitch === 'tr' ? ', twice' : ''}. You have 2 loops.`,
+		`Do both of those ${more} in the same place. You have ${of + 1} loops.`,
+		`Wrap the yarn and pull it through all ${of + 1}. It counts as 1 stitch.`
+	];
+}
+
 /** How to make one stitch, a step at a time. */
 export const howTo = (m: Made): string[] =>
 	m.chains
 		? HOW_TO.ch
-		: m.kind !== 'decrease'
-			? HOW_TO[m.stitch]
-			: m.stitch === 'sc'
-				? TOGETHER
-				: TALL_TOGETHER;
+		: m.bunch
+			? howToBunch(m.bunch, m.stitch)
+			: m.kind !== 'decrease'
+				? HOW_TO[m.stitch]
+				: m.stitch === 'sc'
+					? TOGETHER
+					: TALL_TOGETHER;
 
 const some = (n: number, s: Stitch) => `${n} ${STITCH_NAMES[s][n === 1 ? 0 : 1]}`;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -126,11 +154,17 @@ export const sayPart = ({ name, copy }: Pick<Part, 'name' | 'copy'>) => {
 
 /** What to do for one stitch, short enough to read with a hook in hand. */
 export function sayStitch(m: Made, row: MadeRow): string {
-	const name = STITCH_NAMES[m.stitch][0];
+	const name = nameOf(m)[0];
+	const again = m.same || (m.share?.at ?? 1) > 1;
 	if (m.kind === 'chain' && m.chain && m.chain.of > 1)
 		return `Chain ${m.chain.at} of ${m.chain.of}`;
 	if (row.kind === 'chain' || m.kind === 'chain') return 'Chain 1';
-	if (m.travel) return 'Slip stitch into the next one, to move along';
+	if (m.fresh)
+		return `Join the new yarn with a slip stitch ${m.space ? 'around the next' : 'in the'} ${m.space ? `chain-${m.space} space` : 'next stitch'}`;
+	if (m.travel)
+		return m.space
+			? `Slip stitch around the next chain-${m.space} space, to move along`
+			: 'Slip stitch into the next one, to move along';
 	if (m.chains)
 		return m.kind === 'decrease'
 			? `Chain ${m.chains}, then ${name} in the next stitch. Together they count as 1`
@@ -138,9 +172,13 @@ export function sayStitch(m: Made, row: MadeRow): string {
 	if (row.start === 'ring')
 		return `${upper(name)} into the ${row.ring?.joined === false ? 'same chain' : 'ring'}`;
 	if (m.space)
-		return m.same || (m.share && m.share.at > 1)
+		return again
 			? `${upper(name)} again, around the same chains`
 			: `${upper(name)} around the next chain-${m.space} space`;
+	if (m.gap)
+		return again
+			? `${upper(name)} again, in the same gap`
+			: `${upper(name)} in the gap between the next two groups`;
 	if (m.kind === 'decrease') return `Join the next ${m.into.length} stitches into 1`;
 	if (m.kind === 'increase')
 		return m.share && m.share.at === 1

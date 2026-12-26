@@ -3,7 +3,7 @@
  * from the strand itself (`amount.test.ts` keeps the two together), and the strand is checked
  * against swatches someone unravelled and measured.
  */
-import type { MadeRow, Pattern, Stitch } from './pattern.ts';
+import type { Made, MadeRow, Pattern, Stitch } from './pattern.ts';
 import type { Worked } from './work.ts';
 import { yarnsOf } from './yarn.ts';
 
@@ -18,6 +18,15 @@ export const REACH: Record<Stitch, number> = {
 };
 /** A decrease pulls up a loop, or a whole post, in each stitch it joins. */
 export const JOINED = 0.55;
+/** Yarn in one stitch of any kind. Each part of a bobble or a puff stops short of its last pull. */
+const reachIn = ({ stitch, bunch }: Made): number =>
+	!bunch
+		? REACH[stitch]
+		: bunch.kind === 'popcorn'
+			? bunch.of * (REACH[stitch] - 3) + 3
+			: stitch === 'hdc'
+				? bunch.of * 7 + 3
+				: bunch.of * (REACH[stitch] - 7.5) + 2;
 /** Chains to get up to the height of a new row. */
 const UP: Record<Stitch, number> = { ch: 0, slst: 0, sc: 1, hdc: 2, dc: 3, tr: 4 };
 /** A stitch is about this much wider than the hook: the middle of the ranges the Craft Yarn Council gives. */
@@ -72,9 +81,7 @@ export function reachOf(row: MadeRow, first: boolean): number {
 	return row.made.reduce(
 		(n, m) =>
 			n +
-			(m.chains
-				? m.chains * REACH.ch
-				: REACH[m.stitch] * (1 + JOINED * Math.max(0, m.into.length - 1))),
+			(m.chains ? m.chains * REACH.ch : reachIn(m) * (1 + JOINED * Math.max(0, m.into.length - 1))),
 		row.kind === 'row' || row.turned ? up : 0
 	);
 }

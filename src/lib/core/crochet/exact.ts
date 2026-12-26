@@ -2,6 +2,7 @@
  * Says a printed line in whole words. It works from the designer's own words, in their order, and
  * only ever spells them out, so nothing they wrote can be left out, merged or summed up.
  */
+import { BUNCH_NAMES, BUNCH_SHORT } from './bunch.ts';
 import { STITCH_WORDS, type Terms } from './parse.ts';
 import type { Line, Stitch } from './pattern.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
@@ -29,6 +30,21 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 			.replace(/\s+/g, ' ')
 			.trim()
 			.replace(/\bslst(s?)\b/gi, 'sl st$1')
+			.replace(/\bea\b/gi, 'each')
+			.replace(/\b(ch-\d+)-(sps?|spaces?)\b/gi, '$1 $2')
+			.replace(
+				/\b(\d+) (sc|hdc|dc|tr|htr|dtr)(?= (?:bobble|puff|popcorn|cluster|bo|pc|ps|cl)s?\b)/gi,
+				'$1-$2'
+			)
+			// In advice these could be short for anything.
+			.replace(
+				hints ? /(?:\b(\d+) )?\b(bo|mb|pc|ps|cl)(s?)\b(?!-)/gi : /$^/,
+				(_, n: string | undefined, w: string, s: string) => {
+					const [one, many] = BUNCH_NAMES[BUNCH_SHORT[w.toLowerCase()]];
+					return `${n ? `${n} ` : ''}${s || (n && +n > 1) ? many : one}`;
+				}
+			)
+			.replace(/\bpuff(?! ?st)(s?)\b/gi, 'puff stitch')
 			.replace(new RegExp(`\\b(\\d+)(?=(?:${names})s?\\b)`, 'gi'), '$1 ')
 			.replace(/ ([:,;.])(?= |$)/g, '$1')
 			.replace(/,(?: ?,)+/g, ',')
@@ -118,7 +134,7 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 						: `${w} the ${which} ${n} ${of}`
 			)
 			.replace(
-				/\b(in|over|skip|to|into) (next|last|first|remaining|same|opposite)\b/gi,
+				/\b(in|over|skip|to|into) (next|last|first|remaining|same|opposite|corner)\b/gi,
 				'$1 the $2'
 			)
 			.replace(/\b(in|to|of|on|into) (beginning|opposite|\d+(?:st|nd|rd|th))\b/gi, '$1 the $2')
@@ -131,7 +147,7 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 export const sayNote = (text: string, terms?: Terms) => sentences(sayWords(text, terms, false));
 
 /** A count that lists each kind of stitch, once it's in whole words. */
-const LISTED = /[,;.]? ?[([]?(\d+ [a-z][\w -]*(?:, \d+ [a-z][\w -]*)+)[)\]]\.?$/i;
+const LISTED = /[,;.]? ?[([]?(\d+ [a-z][\w -]*(?:(?:,| \+|,? and) \d+ [a-z][\w -]*)+)[)\]]\.?$/i;
 
 /** One line of the pattern in whole words. */
 export function sayLine(line: Line, terms: Terms = 'US'): string {
@@ -149,7 +165,7 @@ export function sayLine(line: Line, terms: Terms = 'US'): string {
 			tally ? /$^/ : /[,;.]? ?[([](?:has )?(\d+)(?: ([a-z ]+?))?(?: total)?[)\]](?=\s*(?:\.|$))/i,
 			count
 		)
-		.replace(tally ? /$^/ : /[,;.]? ?[-–—=]+ ?(\d+)(?: ([a-z ]+?))?\.?$/i, count)
+		.replace(tally ? /$^/ : /[,;.]? ?(?<!chain)[-–—=]+ ?(\d+)(?: ([a-z ]+?))?\.?$/i, count)
 		.replace(
 			/\bjoin(?= ?(?:[,;.]|$))/gi,
 			line.kind === 'round'

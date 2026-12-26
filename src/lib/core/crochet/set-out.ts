@@ -5,12 +5,22 @@
  */
 import { DEC, INC, sayLine } from './exact.ts';
 import { ASIDE, parseLine, type Terms } from './parse.ts';
-import type { Line, Stitch } from './pattern.ts';
+import type { Bunch, Line, Step, Stitch } from './pattern.ts';
+import { STITCH_NAMES } from './stitch-names.ts';
 
 /** What a small picture beside the words shows. */
 export type Drawing =
 	/** `make` stitches in every `over` below, so many times or all the way along. */
-	| { of: 'stitches'; stitch: Stitch; make: number; over: number; times: number | 'each' }
+	| {
+			of: 'stitches';
+			stitch: Stitch;
+			bunch?: Bunch;
+			make: number;
+			over: number;
+			times: number | 'each';
+	  }
+	/** So many around a chain space. */
+	| { of: 'space'; stitch: Stitch; bunch?: Bunch; count: number }
 	| { of: 'ring'; stitch: Stitch; count: number }
 	| { of: 'chain' | 'skip'; count: number }
 	| { of: 'turn' | 'join' };
@@ -62,6 +72,19 @@ const clauses = (text: string) =>
 		return two ? [two[1], two[2]] : [c];
 	});
 
+/** Stitches that share one place are drawn coming out of it, not one in each. */
+function together(d: Do, place: string): Do {
+	if (d.drawing?.of !== 'stitches' || d.drawing.times === 'each') return d;
+	const { stitch, bunch, make, times } = d.drawing;
+	const what = { stitch, ...(bunch && { bunch }) };
+	return {
+		...d,
+		drawing: /space|corner/i.test(place)
+			? { of: 'space', ...what, count: make * times }
+			: { of: 'stitches', ...what, make: make * times, over: 1, times: 1 }
+	};
+}
+
 /** The words inside one pair of brackets, when that pair holds all of them. */
 function unwrapped(text: string): string | undefined {
 	if (!/^[([].*[)\]]$/.test(text)) return undefined;
@@ -92,21 +115,32 @@ function drawingOf(words: string): Drawing | undefined {
 	const [step] = line.steps;
 	if (line.unread !== undefined || line.join || line.turn || line.notes.length) return undefined;
 	if (line.steps.length !== 1 || !('act' in step) || step.act.same) return undefined;
-	// Going around chains isn't going into a stitch, and there's no picture for it yet.
-	if (step.act.into && 'space' in step.act.into) return undefined;
-	const { stitch, make, over } = step.act;
+	const { stitch, bunch, make, over, into } = step.act;
 	const { times } = step;
+	if (into && 'gap' in into) return undefined;
+	if (into && 'space' in into)
+		return stitch === 'skip' || into.chain || times !== 1
+			? undefined
+			: { of: 'space', stitch, ...(bunch && { bunch }), count: make };
 	if (stitch === 'skip') return times === 'each' ? undefined : { of: 'skip', count: times };
 	if (stitch === 'ch') return times === 'each' ? undefined : { of: 'chain', count: times };
 	if (line.start === 'ring')
 		return times === 'each' ? undefined : { of: 'ring', stitch, count: make * times };
-	return { of: 'stitches', stitch, make, over, times };
+	return { of: 'stitches', stitch, ...(bunch && { bunch }), make, over, times };
 }
 
 function toDo(clause: string): Do {
 	const again = /^(.+) (\d+ (?:more )?times)$/i.exec(clause);
 	const list = again && unwrapped(again[1]);
 	if (list) return { words: again[2], inside: clauses(list).map(toDo) };
+	// "(3 double crochets, chain 2, 3 double crochets) in the next chain-2 space"
+	const place = /^((?:and )?[([].+[)\]]) ((?:all )?in(?:to)? .+)$/i.exec(clause);
+	const shared = place && unwrapped(place[1].replace(/^and /i, ''));
+	if (shared)
+		return {
+			words: upper(place[2]),
+			inside: clauses(shared).map((c) => together(toDo(c), place[2]))
+		};
 	let words = clause;
 	let means: string | undefined;
 	let aside: string | undefined;
@@ -187,27 +221,59 @@ function setOutWords(whole: string): Block[] {
 	return sentences(text).flatMap((s): Block[] => {
 		const blocks = blocksIn(s);
 		const known = blocks.some(
-			(b) => b.kind === 'repeat' || (b.kind === 'do' && b.list.some((d) => d.drawing))
+			(b) => b.kind === 'repeat' || (b.kind === 'do' && b.list.some((d) => d.drawing || d.inside))
 		);
 		// Advice such as "Fasten off, leaving a long tail" reads best as the sentence it is.
 		return known ? blocks : [{ kind: 'say', words: /[.!?]$/.test(s) ? upper(s) : `${upper(s)}.` }];
 	});
 }
 
+/** Each bobble or the like in a line, and what its parts are. */
+function bunchesIn(steps: readonly Step[], found = new Map<Bunch['kind'], Required<BunchOf>>()) {
+	for (const s of steps)
+		if ('group' in s) bunchesIn(s.group, found);
+		else if (s.act.bunch && s.act.stitch !== 'skip')
+			found.set(s.act.bunch.kind, { bunch: s.act.bunch, stitch: s.act.stitch });
+	return found;
+}
+interface BunchOf {
+	bunch: Bunch;
+	stitch: Stitch;
+}
+/** Says what goes into a bobble or the like, once in each line, in the size this pattern means. */
+function explain(list: readonly Do[], of: ReturnType<typeof bunchesIn>, said: Set<string>): Do[] {
+	return list.map((d): Do => {
+		if (d.inside) return { ...d, inside: explain(d.inside, of, said) };
+		const { drawing } = d;
+		if (!drawing || !('bunch' in drawing) || !drawing.bunch) return d;
+		const { kind } = drawing.bunch;
+		// One with its size in its name is that size, whatever the others are.
+		const { bunch, stitch } = (!/\d-/.test(d.words) && of.get(kind)) || (drawing as BunchOf);
+		const means = `${bunch.of} ${STITCH_NAMES[stitch][1]} in one place, ${kind === 'popcorn' ? 'folded' : 'drawn together'} into 1 stitch`;
+		const known = said.has(means);
+		said.add(means);
+		return { ...d, ...(!known && { means }), drawing: { ...drawing, bunch, stitch } };
+	});
+}
+
 /** One line of the pattern, set out. Its "Round 3" is left for the heading, unless it covers several. */
 export function setOut(line: Line, terms: Terms = 'US'): Block[] {
-	const said = sayLine(line, terms);
+	const whole = sayLine(line, terms);
 	if (line.unread !== undefined || line.section || line.again)
-		return [{ kind: 'say', words: said }];
-	const head = /^((?:Rounds?|Rows?) \d+(?: (?:to|and) \d+)?(?: \([^)]*\))?)[:.)-]?\s+/i.exec(said);
+		return [{ kind: 'say', words: whole }];
+	const head = /^((?:Rounds?|Rows?) \d+(?: (?:to|and) \d+)?(?: \([^)]*\))?)[:.)-]?\s+/i.exec(whole);
 	const lead = head && line.kind !== 'note' && /\(| (?:to|and) /.test(head[1]) ? head[1] : '';
-	const body = head ? said.slice(head[0].length) : said;
+	const body = head ? whole.slice(head[0].length) : whole;
+	const bunches = bunchesIn(line.steps);
+	const said = new Set<string>();
 	const total = /(?:^|\. )(That makes \d+ [^.]*)\.(?:\s|$)/.exec(body);
 	const work = total ? body.slice(0, total.index) : body;
 	const after = total ? body.slice(total.index + total[0].length) : '';
 	return [
 		...(lead ? [{ kind: 'say', words: lead, is: 'which' } as const] : []),
-		...setOutWords(work),
+		...setOutWords(work).map((b) =>
+			b.kind === 'say' ? b : { ...b, list: explain(b.list, bunches, said) }
+		),
 		...(total ? [{ kind: 'say', words: total[1], is: 'total' } as const] : []),
 		...sentences(after).map((words) => ({ kind: 'say', words: `${words}.` }) as const)
 	];

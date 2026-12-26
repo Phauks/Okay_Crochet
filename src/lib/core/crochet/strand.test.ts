@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { grannySquare } from './granny.ts';
 import { LESSONS } from './lessons.ts';
 import { parsePattern } from './parse.ts';
 import { layOut, type Vec } from './shape.ts';
@@ -74,6 +75,10 @@ R1 ch 3 (counts as dc), dc in circle, *ch 2, 2dc in circle*, repeat *-* a total 
 R2 *3 dc in next sp, ch 5*. Repeat *-* 4 times, join. (12 dcs, 4 ch-5 spaces)
 R3 *5 dc in next sp, ch 6*. Repeat *-* 4 times, join. (20 dcs, 4 ch-6 spaces)`;
 
+/** A bump between plain stitches, in rows. */
+const bumps = (bump: string, st: string) =>
+	`Ch 14.\nRow 1: Sc in 2nd ch from hook and in each ch across, turn.\nRow 2: Ch 1, ${st} 2, (${bump}, 2 ${st}) x 3, ${st} 2, turn.\nRow 3: Ch 1, sc in each st across.`;
+
 const PIECES: [name: string, text: string][] = [
 	['chains', 'Ch 10.'],
 	['single crochet', flat('sc', '2nd', 'Ch 1')],
@@ -83,7 +88,16 @@ const PIECES: [name: string, text: string][] = [
 	['a ball', 'Rnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: sc in each st around (12)'],
 	...LESSONS.map((l): [string, string] => [l.name, l.practice]),
 	['a toadstool', TOADSTOOL],
-	['lace', LACE]
+	['lace', LACE],
+	['3-dc bobbles', bumps('3-dc bobble', 'sc')],
+	['5-dc bobbles in taller rows', bumps('5-dc bobble', 'dc')],
+	['3-hdc puffs', bumps('3-hdc puff', 'hdc')],
+	['4-dc popcorns', bumps('4-dc popcorn', 'dc')],
+	[
+		'bobbles on a ball',
+		'Rnd 1: 6 sc in MR\nRnd 2: inc x 6\nRnd 3: (sc, inc) x 6\nRnd 4: (sc 2, 5-dc bobble) x 6\nRnd 5: sc in each st around'
+	],
+	['a granny square in three colors', grannySquare(4, ['A', 'B', 'C'])]
 ];
 
 describe('lace', () => {

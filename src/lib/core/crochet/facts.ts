@@ -1,5 +1,6 @@
 /** What there is to know about a pattern before starting it: its parts, its yarns and its stitches, counted. */
 import { sayPart } from './english.ts';
+import { BUNCH_LESSON } from './stitches-in.ts';
 import type { MadeRow, Pattern } from './pattern.ts';
 import type { Worked } from './work.ts';
 
@@ -87,7 +88,8 @@ function count(row: MadeRow, use: (id: string) => void) {
 	if (row.start === 'ring' && !row.ring) use('magic-ring');
 	for (const m of row.made) {
 		// Chains made to get up to height aren't counted as stitches, so a number here would be wrong.
-		if (m.stitch !== 'ch' && !m.chains) use(LESSON[m.stitch]);
+		if (m.bunch) use(BUNCH_LESSON[m.bunch.kind]);
+		else if (m.stitch !== 'ch' && !m.chains) use(LESSON[m.stitch]);
 		if (m.kind === 'increase' && m.share?.at === 1) use('increase');
 		if (m.kind === 'decrease') use('decrease');
 	}

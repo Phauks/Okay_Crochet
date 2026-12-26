@@ -144,7 +144,7 @@
 		strand.geometry = tube(
 			a.yarn.map((p, n) => between(p, b.yarn[n], t)),
 			false,
-			260,
+			Math.max(260, a.yarn.length * 4),
 			(point) => point / (a.yarn.length - LOOSE)
 		);
 		hook.position.copy(between(a.tip, b.tip, t));
