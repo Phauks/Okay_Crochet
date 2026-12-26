@@ -19,7 +19,7 @@ test('keeps a pattern, its corrections and your place', async ({ page }) => {
 	await line.blur();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
 
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Stitch by stitch' }).click();
 	for (let i = 0; i < 3; i++)
 		await page.getByRole('button', { name: 'Forward one stitch' }).click();
@@ -45,24 +45,16 @@ test('saves the plain English as a file', async ({ page }) => {
 	);
 });
 
-test('renames, deletes and brings a pattern back from a copy', async ({ page }) => {
+test('renames and deletes a pattern', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByLabel('Pattern name').fill('Bear for Sam');
 	await page.getByLabel('Pattern name').blur();
 	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
-	const waiting = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Save a copy of everything' }).click();
-	const copy = await (await waiting).path();
-
 	await page.getByRole('link', { name: /Bear for Sam/ }).click();
 	await page.getByRole('button', { name: 'Delete this pattern' }).click();
 	await page.getByRole('button', { name: 'Delete it' }).click();
 	await expect(page.getByRole('region', { name: 'Ready to make' })).toBeVisible();
 	await expect(page.getByRole('link', { name: /Bear for Sam/ })).toHaveCount(0);
-
-	await page.getByLabel('Open a copy').setInputFiles(copy);
-	await expect(page.getByText('Brought in 1 pattern.')).toBeVisible();
-	await expect(page.getByRole('link', { name: /Bear for Sam/ })).toBeVisible();
 });
 
 for (const file of ['page.jpg', 'page.pdf'])
@@ -78,8 +70,10 @@ for (const file of ['page.jpg', 'page.pdf'])
 			.setInputFiles(`e2e/${file}`);
 		await expect(page).toHaveURL(/\/pattern\//, { timeout: 60_000 });
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+		await page.getByRole('button', { name: 'Show the photo' }).click();
 		await expect(page.getByAltText(/pattern page/)).toBeVisible();
 		await page.reload();
+		await page.getByRole('button', { name: 'Show the photo' }).click();
 		await expect(page.getByAltText(/pattern page/)).toBeVisible();
 		expect(outside).toEqual([]);
 	});
@@ -96,8 +90,11 @@ test('reads two pages chosen together as one pattern', async ({ page }) => {
 	await page.goto('/add');
 	await page.locator('#file').setInputFiles(['e2e/page.pdf', 'e2e/page.jpg']);
 	await expect(page).toHaveURL(/\/pattern\//, { timeout: 80_000 });
-	const first = await page.getByRole('textbox', { name: 'Pattern line' }).count();
-	expect(first).toBeGreaterThan(15);
+	await page.getByRole('button', { name: /All parts/ }).click();
+	// Each page holds two parts.
+	expect(await page.getByRole('dialog').getByRole('listitem').count()).toBeGreaterThan(3);
+	await page.getByRole('button', { name: 'Close' }).click();
+	await page.getByRole('button', { name: 'Show the photo' }).click();
 	const tall = await page
 		.getByAltText(/pattern page/)
 		.evaluate((i: HTMLImageElement) => i.naturalHeight / i.naturalWidth);
@@ -106,7 +103,7 @@ test('reads two pages chosen together as one pattern', async ({ page }) => {
 
 test('changes a line while making, and the piece and your place follow', async ({ page }) => {
 	await paste(page, `${BEAR}\n\nBody\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)`);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await openPart(page, 'Body');
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	await page.getByRole('button', { name: 'Stitch by stitch' }).click();
@@ -146,10 +143,12 @@ test('switches between plain English and abbreviations, and remembers', async ({
 		page,
 		'Round 1: 6 single crochet in magic ring (6)\nRound 2: 2 single crochet in each stitch around (12)'
 	);
-	await expect(page.getByText('2 single crochets in each stitch around.')).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: /2 single crochets in each stitch around/ })
+	).toBeVisible();
 	await page.getByRole('button', { name: 'Abbreviations' }).click();
 	await expect(page.getByText('Rnd 2: inc in each st around (12)')).toBeVisible();
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	const said = page.getByRole('article');
 	await expect(said).toContainText('6 sc in MR (6)');
 	await page.reload();
@@ -191,7 +190,7 @@ test('says what is wrong with a link', async ({ page }) => {
 
 test('one press is one round, and looking around never loses your place', async ({ page }) => {
 	await paste(page, `${BEAR}\nRnds 4-6: sc in each st around (18)\nFasten off.`);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	const title = page.getByRole('heading', { level: 1 });
 	const home = page.getByRole('button', { name: 'Back to round 2' });
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
@@ -236,7 +235,7 @@ test('leads from one part to the next, and then to putting it together', async (
 		page,
 		'Duo\n\nHead\nRnd 1: 6 sc in MR (6)\n\nBody\nRnd 1: 6 sc in MR (6)\n\nAssembly\nSew the head to the body.'
 	);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Head done, start Body' }).click();
 	await page.getByRole('button', { name: 'Body done, put it together' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Put it together');
@@ -259,7 +258,7 @@ test('keeps the screen on while making', async ({ page }) => {
 	const held = () => page.evaluate(() => (window as unknown as { held: string[] }).held);
 	await paste(page, BEAR);
 	expect(await held()).toEqual([]);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await expect.poll(held).toEqual(['screen']);
 	await page.getByRole('link', { name: 'Whole pattern' }).click();
 	await expect.poll(held).toEqual(['screen', 'released']);
@@ -267,7 +266,7 @@ test('keeps the screen on while making', async ({ page }) => {
 
 test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 	await paste(page, BEAR);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	// The whole pattern has a Round 3 to press as well, so wait until it has gone.
 	const player = page.getByRole('group', { name: 'Player' });
 	await expect(player).toBeVisible();
@@ -297,8 +296,7 @@ async function openPart(page: Page, name: string) {
 
 test('goes straight to any part, and keeps your place in each', async ({ page }) => {
 	await page.goto('/library/bear');
-	await page.getByRole('button', { name: 'Make this' }).click();
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	await openPart(page, 'Legs 2 of 2');
 	await expect(page.getByText('Round 1 of 9')).toBeVisible();
@@ -311,7 +309,7 @@ test('goes straight to any part, and keeps your place in each', async ({ page })
 
 test('shows how to make a stitch without leaving the round', async ({ page }) => {
 	await paste(page, BEAR);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Magic ring', exact: true }).click();
 	await expect(page).toHaveURL(/make$/);
 	const help = page.getByRole('dialog', { name: 'Magic ring' });

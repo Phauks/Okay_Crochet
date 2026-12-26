@@ -8,11 +8,8 @@
 	import { finding } from './finding.svelte.ts';
 	import Heart from './Heart.svelte';
 	import { library } from './library.svelte.ts';
-	import Photos from './Photos.svelte';
 	import { PLACES } from './places.ts';
-	import { saveFile } from './save-file.ts';
 
-	let said = $state('');
 	const saved = $derived(library.all.map(savedCard));
 	const groups = $derived([...new Set([...GROUPS, ...library.all.flatMap((p) => p.groups ?? [])])]);
 	const group = $derived(groups.includes(finding.group) ? finding.group : '');
@@ -40,7 +37,7 @@
 	const sections = $derived(
 		[
 			{
-				title: finding.show === 'favorites' ? 'Your favorites' : 'Saved on this device',
+				title: finding.show === 'favorites' ? 'Your favorites' : 'My projects',
 				cards: found(
 					finding.show === 'all'
 						? saved.filter((c) => settled.has(c.key))
@@ -63,25 +60,6 @@
 		{ id: 'saved', label: 'Saved' },
 		{ id: 'favorites', label: 'Favorites' }
 	] as const;
-
-	async function keep() {
-		const day = new Date().toLocaleDateString('en-CA');
-		saveFile(`Okay Crochet ${day}.json`, await library.copy(), 'application/json');
-	}
-	async function bring(e: Event & { currentTarget: HTMLInputElement }) {
-		const input = e.currentTarget;
-		const file = input.files?.[0];
-		if (!file) return;
-		const got = await library.bringIn(await file.text());
-		input.value = '';
-		settled = new Set(library.all.map((p) => p.id));
-		said =
-			got === undefined
-				? "That file isn't an Okay Crochet copy."
-				: got === 0
-					? 'Everything in that copy is already here.'
-					: `Brought in ${got} ${got === 1 ? 'pattern' : 'patterns'}.`;
-	}
 </script>
 
 <svelte:head><title>Okay Crochet</title></svelte:head>
@@ -157,7 +135,6 @@
 			</section>
 		{/each}
 		{#if finding.show === 'all'}
-			{#key wanted}<Photos {wanted} />{/key}
 			<section aria-label="More places to look">
 				<h2>More places to look</h2>
 				<p class="lead">
@@ -180,17 +157,7 @@
 		{/if}
 	{/if}
 
-	<footer>
-		<InstallApp />
-		<p>Patterns are saved on this device only. Keep a copy in case the browser clears them.</p>
-		<div class="row">
-			<button onclick={keep} disabled={!library.all.length}>Save a copy of everything</button>
-			<label class="open">
-				Open a copy<input type="file" accept="application/json,.json" onchange={bring} />
-			</label>
-		</div>
-		<p role="status">{said}</p>
-	</footer>
+	<footer><InstallApp /></footer>
 </main>
 
 <style>
@@ -214,10 +181,6 @@
 	}
 	h2 {
 		font-size: 1.5rem;
-	}
-	footer .row button,
-	.open {
-		background: var(--ground);
 	}
 	.empty {
 		background: var(--ground);
@@ -328,28 +291,5 @@
 		display: grid;
 		gap: 0.5rem;
 		font-size: 0.95rem;
-	}
-	footer > p {
-		color: var(--ink);
-		min-height: 1.5em;
-	}
-	.open {
-		position: relative;
-		display: grid;
-		place-items: center;
-		min-height: 2.75rem;
-		padding: 0.5rem 1rem;
-		border-radius: 0.75rem;
-		font-weight: 600;
-	}
-	.open input {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		cursor: pointer;
-	}
-	.open:focus-within {
-		outline: 3px solid var(--now);
-		outline-offset: 2px;
 	}
 </style>

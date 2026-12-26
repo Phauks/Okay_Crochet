@@ -5,8 +5,8 @@ Turns crochet patterns into plain English, walks you through them one stitch at 
 SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cloudflare Worker, set up like [Grimbinder](https://github.com/Phauks/Grimbinder).
 
 - **No AI, and nothing to pay.** Photos are read on the device by Tesseract, PDFs by pdf.js. Nothing is uploaded.
-- **Patterns are saved on the device**, in IndexedDB, with corrections and your place. "Save a copy of everything" makes a file to keep or move.
-- **A library to search**, with favorites and categories of your own. Its patterns were written for this app. Every pattern shows its finished piece, drawn from its own stitches. Real photos come from Wikimedia Commons when asked for, with their maker and license.
+- **Patterns are saved on the device**, in IndexedDB, with corrections and your place.
+- **A library to search**, with favorites and categories of your own. Its patterns were written for this app. Every pattern shows its finished piece, drawn from its own stitches.
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Making works like a music player.** Play shows a round being made and the skip buttons, slider and list look around. One press says a round is done, because hands are full of yarn in between. The screen stays on.
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
@@ -18,7 +18,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 ```
 src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
   reading/               photos and words on a page back into lines, for any craft
-  library/               a saved pattern, your colors for it, and the file that holds a copy of them all
+  library/               a saved pattern, your colors for it, and searching
   crochet/               everything that knows crochet
     parse.ts             written instructions to data (US and UK terms)
     work.ts              works each stitch and checks the counts

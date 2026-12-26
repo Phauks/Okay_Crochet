@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { sayPart, sayPattern } from '#lib/core/crochet/english.ts';
-	import { sayNote } from '#lib/core/crochet/exact.ts';
+	import { sayPattern } from '#lib/core/crochet/english.ts';
+	import { sayLine, sayNote } from '#lib/core/crochet/exact.ts';
 	import type { Line, MadeRow } from '#lib/core/crochet/pattern.ts';
 	import { stepOfLine, stepsOf } from '#lib/core/crochet/steps.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
@@ -9,14 +10,17 @@
 	import { library } from '../library/library.svelte.ts';
 	import { changed, progress, readPattern, withLine, type Spot } from '../library/read-pattern.ts';
 	import { fileName, saveFile } from '../library/save-file.ts';
-	import YarnColors from '../colors/YarnColors.svelte';
+	import { begin, beginning } from '../library/begin.ts';
 	import Categories from '../library/Categories.svelte';
 	import Heart from '../library/Heart.svelte';
-	import Turn from '../finished/Turn.svelte';
+	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+	import Said from '../about/Said.svelte';
+	import PatternPage from '../about/PatternPage.svelte';
+	import { open } from '../about/tabs.ts';
+	import YarnColors from '../colors/YarnColors.svelte';
+	import TermsNote from '../terms/TermsNote.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
-	import TermsNote from '../terms/TermsNote.svelte';
-	import WordingSwitch from '../wording/WordingSwitch.svelte';
 
 	let { saved }: { saved: SavedPattern } = $props();
 
@@ -24,9 +28,12 @@
 	const { pattern, worked } = $derived(read);
 	const made = $derived(progress(saved, read).made);
 	const terms = $derived(saved.terms);
-
-	/** Whether there's anything to show in 3D. */
-	const some = $derived(worked.some((w) => w.rows.length));
+	/** The library's pattern this is a copy of. Its page looks the same before and after it's saved. */
+	const offered = $derived(entryOf(saved.from));
+	/** What the library says about it, while the words are still the library's. */
+	const entry = $derived.by(() => {
+		return offered?.text === saved.text ? offered : undefined;
+	});
 
 	let picture = $state('');
 	$effect(() => {
@@ -41,34 +48,29 @@
 		};
 	});
 
-	const wrong = $derived(
-		new Set(
-			worked.flatMap((w, p) =>
-				(pattern.parts[p].copy?.at ?? 1) > 1 ? [] : w.problems.map((x) => `${p}.${x.line}`)
-			)
-		).size
+	/** The first copy of each part with something to look at, by its place in the pattern. */
+	const problems = $derived(
+		worked.map((w, p) => ((pattern.parts[p].copy?.at ?? 1) > 1 ? [] : w.problems))
+	);
+	const lines = (p: number) => new Set(problems[p].map((x) => x.line)).size;
+	const wrong = $derived(problems.reduce((n, _, p) => n + lines(p), 0));
+
+	const status = $derived(
+		wrong
+			? wrong === 1
+				? '1 line needs a look'
+				: `${wrong} lines need a look`
+			: 'Every stitch count adds up'
 	);
 
-	const parts = $derived(
-		pattern.parts.flatMap((part, p) =>
-			// Several the same are checked once.
-			part.copy && part.copy.at > 1
-				? []
-				: [
-						{
-							name: sayPart({ name: part.name }) + (part.copy ? `, make ${part.copy.of}` : ''),
-							at: p,
-							lines: part.lines.map((line, i) => ({
-								line,
-								rows: worked[p].rows.filter((r) => r.line === i),
-								problem: worked[p].problems.find((x) => x.line === i)
-							}))
-						}
-					]
-		)
-	);
-	const show = () =>
+	/** Opens the first line that needs a look, in whichever part it's in. */
+	async function show() {
+		const at = problems.findIndex((x) => x.length);
+		const row = pattern.parts.slice(0, at).filter((p) => (p.copy?.at ?? 1) === 1).length;
+		await open('steps', row);
+		await tick();
 		document.querySelector('li.bad')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	}
 
 	/** Puts a corrected line back into the pattern's text. */
 	function correct(at: Spot, source: string, typed: string) {
@@ -82,13 +84,6 @@
 		e.currentTarget.blur();
 	}
 	const canStart = $derived(worked.some((w) => w.rows.length > 0));
-	function start() {
-		const part = worked[saved.part]?.rows.length
-			? saved.part
-			: worked.findIndex((w) => w.rows.length);
-		library.change(saved.id, { part, opened: Date.now() });
-		void goto(`/pattern/${saved.id}/make`);
-	}
 	/** Straight to one line, to look at. Your place stays where it was. */
 	function jump(part: number, line: number) {
 		const step = stepOfLine(stepsOf(pattern.parts[part], worked[part].rows), line);
@@ -118,47 +113,43 @@
 
 <svelte:head><title>{saved.name} · Okay Crochet</title></svelte:head>
 
-<main class={{ beside: some || picture }}>
-	{#if some || picture}
-		<aside>
-			{#if some}<div class="piece"><Turn {saved} /></div>{/if}
-			{#if picture}
-				<img src={picture} alt="The photographed pattern page this was read from" />
-			{/if}
-		</aside>
-	{/if}
-	<div class="lines">
-		<header>
-			<WordingSwitch />
-		</header>
-		<input
-			class="name"
-			value={saved.name}
-			aria-label="Pattern name"
-			onchange={(e) =>
-				library.change(saved.id, { name: e.currentTarget.value.trim() || saved.name })}
-		/>
+{#snippet name()}
+	<input
+		class="name"
+		value={saved.name}
+		aria-label="Pattern name"
+		onchange={(e) => library.change(saved.id, { name: e.currentTarget.value.trim() || saved.name })}
+	/>
+{/snippet}
+
+<PatternPage
+	words={saved}
+	{read}
+	{entry}
+	{saved}
+	photo={picture}
+	first={offered ? 'overview' : 'steps'}
+	note={(p) => (lines(p) ? `${lines(p)} to look at` : undefined)}
+>
+	{#snippet top()}
+		{#if offered}
+			<h1 class="title">{@render name()}</h1>
+			<p class="what">{wrong ? status : offered.what}</p>
+		{:else}
+			{@render name()}
+		{/if}
 		<div class="row">
 			<Heart {saved} words />
 			<button onclick={() => (sorting = true)}>Categories</button>
 		</div>
-		<h1>
-			{wrong
-				? wrong === 1
-					? '1 line needs a look'
-					: `${wrong} lines need a look`
-				: 'Every stitch count adds up'}
-		</h1>
+		{#if !offered}
+			<h1>{status}</h1>
+			<TermsNote {saved} />
+		{/if}
 		{#if saved.sure < SURE_ENOUGH}<p class="blurry">
 				This photo looks too blurry to read well. Try again closer up, in better light, or one
 				column at a time.
 			</p>{/if}
-		<p class="lead">
-			{wrong
-				? "Compare it with the original, then change the designer's words below."
-				: 'You can change any line, or press a step to go straight to it.'}
-		</p>
-		<TermsNote {saved} />
 		{#if saved.link}
 			<p class="lead">
 				From <a href={saved.link} target="_blank" rel="noreferrer">
@@ -166,80 +157,70 @@
 				</a>
 			</p>
 		{/if}
-		{#if some}<YarnColors {saved} {read} />{/if}
-		{#if pattern.notes.length}
-			<h2>Before you start</h2>
-			{#each pattern.notes as note, i (i)}
-				<p class="note">{wording.is === 'short' ? note : sayNote(note, terms)}</p>
-			{/each}
-		{/if}
-		{#each parts as part, p (p)}
-			<h2>{part.name}</h2>
-			<ol>
-				{#each part.lines as { line, rows, problem }, i (i + line.source)}
-					<li class={{ bad: problem }}>
-						<textarea
-							id="line-{p}-{i}"
-							rows="1"
-							value={line.source}
-							aria-label="Pattern line"
-							onkeydown={oneLine}
-							onchange={(e) =>
-								correct({ part: part.at, line: i }, line.source, e.currentTarget.value)}></textarea>
-						{#if problem}<p class="problem">
-								{problem.text}
-							</p>{:else if worked[part.at].rows.length}
-							<button class="step" onclick={() => jump(part.at, i)}>
-								{already(line, rows) || (line.kind === 'note' && wording.is === 'short')
-									? 'Go to this step'
-									: sayIn(wording.is, line, rows, terms)}
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ol>
-		{:else}
-			<p class="lead">
-				I couldn't find any rounds or rows in that. Go back and paste the lines that start with
-				"Rnd" or "Row".
-			</p>
-		{/each}
-		{#if pattern.finishing.length}
-			<h2>Putting it together</h2>
-			<ol class="finishing">
-				{#each pattern.finishing as step, i (i + step)}
-					<li>
-						<textarea
-							rows="1"
-							value={step}
-							aria-label="Finishing step"
-							onkeydown={oneLine}
-							onchange={(e) => correct({ step: i }, step, e.currentTarget.value)}></textarea>
-						{#if wording.is === 'plain' && sayNote(step, terms) !== step}
-							<p>{sayNote(step, terms)}</p>
-						{/if}
-					</li>
-				{/each}
-			</ol>
-		{/if}
-		<div class="row keep">
+	{/snippet}
+	{#snippet line({ part, at, line, rows })}
+		{const problem = $derived(problems[part].find((x) => x.line === at))}
+		<li class={{ bad: problem }}>
+			<textarea
+				rows="1"
+				value={line.source}
+				aria-label="Pattern line"
+				onkeydown={oneLine}
+				onchange={(e) => correct({ part, line: at }, line.source, e.currentTarget.value)}
+			></textarea>
+			{#if problem}<p class="problem">{problem.text}</p>
+			{:else if worked[part].rows.length}
+				<button
+					class="step"
+					aria-label={wording.is === 'plain' ? sayLine(line, terms) : undefined}
+					onclick={() => jump(part, at)}
+				>
+					{#if already(line, rows) || (line.kind === 'note' && wording.is === 'short')}
+						Go to this step
+					{:else}
+						<Said {line} {rows} {terms} />
+					{/if}
+				</button>
+			{/if}
+		</li>
+	{/snippet}
+	{#snippet step({ at, step })}
+		<li>
+			<textarea
+				rows="1"
+				value={step}
+				aria-label="Finishing step"
+				onkeydown={oneLine}
+				onchange={(e) => correct({ step: at }, step, e.currentTarget.value)}></textarea>
+			{#if wording.is === 'plain' && sayNote(step, terms) !== step}
+				<p>{sayNote(step, terms)}</p>
+			{/if}
+		</li>
+	{/snippet}
+	{#snippet colors()}<YarnColors {saved} {read} />{/snippet}
+	{#snippet after()}
+		<p class="lead">
+			{wrong
+				? "Compare it with the original, then change the designer's words in Instructions."
+				: 'In Instructions you can change any line, or press a step to go straight to it.'}
+		</p>
+		<div class="row">
 			<button onclick={() => (rewriting = true)}>Edit all the words</button>
 			<button onclick={keep} disabled={!canStart}>
 				Save the {wording.is === 'short' ? 'abbreviations' : 'plain English'}
 			</button>
 			<button onclick={() => asking?.showModal()}>Delete this pattern</button>
 		</div>
-		<footer>
-			<button disabled={!wrong} onclick={show}>Show me</button><button
-				class="main"
-				disabled={!canStart}
-				onclick={start}
-			>
-				{made ? 'Carry on' : wrong ? 'Start anyway' : 'Start making'}
-			</button>
-		</footer>
-	</div>
-</main>
+	{/snippet}
+	{#snippet foot()}
+		{#if wrong || !offered}
+			<button disabled={!wrong} onclick={show}>Show me</button>
+		{/if}
+		<button class="main" disabled={!canStart} onclick={() => begin(saved)}>
+			{wrong && !made ? 'Start anyway' : beginning(saved)}
+		</button>
+	{/snippet}
+</PatternPage>
 
 {#if sorting}<Categories {saved} close={() => (sorting = false)} />{/if}
 {#if rewriting}<EditWords {saved} close={() => (rewriting = false)} />{/if}
@@ -254,70 +235,31 @@
 </dialog>
 
 <style>
-	main {
-		min-height: var(--tall);
-		background: var(--ground);
-	}
-	aside {
-		background: var(--stage);
-		padding: 1rem;
-		display: grid;
-		align-content: start;
-		gap: 1rem;
-	}
-	.piece {
-		width: 100%;
-		max-width: min(32rem, 40vh);
-		margin: auto;
-		border-radius: 1.25rem;
-		overflow: hidden;
-	}
-	img {
-		display: block;
-		width: 100%;
-		max-width: 40rem;
-		margin: auto;
-		border-radius: 0.5rem;
-	}
-	.lines {
-		max-width: 50rem;
-		margin: auto;
-		padding: 1rem max(1rem, 3vw) 0;
-	}
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
 	h1 {
-		font-size: clamp(1.9rem, 5vw, 2.7rem);
-		margin-top: 1.25rem;
+		font-size: clamp(1.4rem, 4.5vw, 2rem);
+	}
+	.title .name {
+		font-size: clamp(1.7rem, 6vw, 2.75rem);
+		border-bottom-color: transparent;
+		padding: 0;
+	}
+	.what {
+		font-size: 1.1rem;
 	}
 	.lead {
 		color: var(--soft);
-		margin: 0.35rem 0 0;
 	}
 	.blurry {
 		background: var(--warn);
 		color: #2b0f1c;
 		border-radius: 0.75rem;
 		padding: 0.75rem;
-		margin-top: 0.75rem;
 		font-weight: 700;
-	}
-	h2 {
-		font-size: 1.4rem;
-		margin: 1.75rem 0 0.5rem;
-	}
-	ol {
-		list-style: none;
-		display: grid;
-		gap: 0.25rem;
 	}
 	li {
 		padding: 0.6rem 0.75rem;
 		border-radius: 0.75rem;
+		background: var(--raised);
 	}
 	li.bad {
 		background: var(--warn);
@@ -332,7 +274,7 @@
 	input,
 	textarea {
 		width: 100%;
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		border: 0;
 		border-bottom: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
 		background: none;
@@ -340,16 +282,15 @@
 		opacity: 0.8;
 		font: inherit;
 		font-size: 1rem;
-		padding: 0;
+		padding: 0.5rem 0;
 	}
 	.step {
 		width: 100%;
 		margin-top: 0.4rem;
+		background: var(--ground);
+		color: var(--ink);
 		text-align: start;
 		font-weight: 400;
-	}
-	.note {
-		margin-top: 0.5rem;
 	}
 	.problem {
 		font-weight: 700;
@@ -357,46 +298,12 @@
 	}
 	.name {
 		font: 800 1.25rem/1.2 var(--title);
-		margin-top: 1rem;
 		opacity: 1;
-		min-height: 2.75rem;
-	}
-	.name + .row {
-		margin-top: 0.75rem;
-	}
-	.keep {
-		margin: 1.5rem 0 0.5rem;
 	}
 	dialog h2 {
 		margin: 0 0 0.5rem;
 	}
 	dialog .row {
 		margin-top: 1.25rem;
-	}
-	footer {
-		position: sticky;
-		bottom: var(--bar);
-		padding: 1rem 0;
-		background: var(--ground);
-	}
-	footer {
-		display: grid;
-		grid-template-columns: 1fr 2.4fr;
-		gap: 0.5rem;
-	}
-	@media (min-width: 64rem) {
-		main.beside {
-			display: grid;
-			grid-template-columns: 5fr 6fr;
-		}
-		main.beside aside {
-			position: sticky;
-			top: 0;
-			height: var(--tall);
-			overflow-y: auto;
-		}
-		.piece {
-			max-width: min(32rem, 60vh);
-		}
 	}
 </style>
