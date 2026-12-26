@@ -86,6 +86,8 @@ export interface Part {
 export interface About {
 	kind: 'gauge' | 'needs' | 'measures';
 	text: string;
+	/** The whole line, when it holds more than your size. */
+	printed?: string;
 	at: number;
 }
 

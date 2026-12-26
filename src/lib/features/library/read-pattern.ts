@@ -1,8 +1,9 @@
 import { parsePattern, type Terms } from '#lib/core/crochet/parse.ts';
 import type { Part, Pattern } from '#lib/core/crochet/pattern.ts';
-import { samePlace } from '#lib/core/crochet/place.ts';
+import { samePlace, sameRow } from '#lib/core/crochet/place.ts';
 import { findTerms } from '#lib/core/crochet/terms.ts';
 import { workPart, type Worked } from '#lib/core/crochet/work.ts';
+import { tidyColors } from '#lib/core/library/colors.ts';
 import { replaceLine } from '#lib/core/library/replace-line.ts';
 import type { Choices, SavedPattern } from '#lib/core/library/saved.ts';
 
@@ -55,7 +56,10 @@ const named = (part: Part) => `${part.name.toLowerCase()} ${part.copy?.at ?? 1}`
 const termsAfter = (saved: SavedPattern, text: string): Terms =>
 	saved.termsChosen || saved.from ? saved.terms : (findTerms(text) ?? saved.terms);
 
-/** What to store after the words, terms, size or options change, with your place kept in every part. */
+/**
+ * What to store after the words, terms, size or options change, with your place and your colors
+ * kept in every part.
+ */
 export function changed(
 	saved: SavedPattern,
 	to: { text?: string; terms?: Terms } & Choices
@@ -72,8 +76,19 @@ export function changed(
 			? i
 			: parts.findIndex((old) => named(old) === named(part))
 	);
+	/** Rows given a color of their own keep it, unless the row has gone. */
+	const rows = next.worked.map((w, i) =>
+		Object.fromEntries(
+			Object.entries(saved.colors?.rows[from[i]] ?? {}).flatMap(([r, hex]) => {
+				const old = was.worked[from[i]].rows;
+				const to = +r < old.length ? sameRow(old, w.rows, +r) : -1;
+				return to < 0 ? [] : [[to, hex]];
+			})
+		)
+	);
 	return {
 		...now,
+		...(saved.colors && { colors: tidyColors({ yarns: saved.colors.yarns, rows }) }),
 		places: next.worked.map((w, i) =>
 			from[i] < 0 ? 0 : samePlace(was.worked[from[i]].rows, w.rows, saved.places[from[i]] ?? 0)
 		),

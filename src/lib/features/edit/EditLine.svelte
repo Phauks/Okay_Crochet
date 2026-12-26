@@ -15,13 +15,15 @@
 	// svelte-ignore state_referenced_locally
 	const was = readPattern(saved);
 	// svelte-ignore state_referenced_locally
-	const source = was.pattern.parts[part].lines[line].source;
+	const { source: mineOnly, printed } = was.pattern.parts[part].lines[line];
+	/** As printed, so a change to one size keeps the others. */
+	const source = printed ?? mineOnly;
 	let typed = $state(source);
 	let box = $state<HTMLDialogElement>();
 	$effect(() => box?.showModal());
 
 	const text = $derived(withLine(saved.text, was.pattern, { part, line }, typed));
-	const now = $derived(readPattern({ text, terms: saved.terms }));
+	const now = $derived(readPattern({ ...saved, text }));
 	const read = $derived(now.pattern.parts[part]?.lines[line]);
 	const mine = $derived(now.worked[part]?.problems.find((p) => p.line === line)?.text);
 	const said = $derived(
@@ -59,6 +61,7 @@
 	onkeydown={(e) => e.stopPropagation()}
 >
 	<h2 id="change">Change this line</h2>
+	{#if printed}<p>This is the whole line as printed, with more than your own size in it.</p>{/if}
 	<textarea
 		bind:value={typed}
 		rows="3"

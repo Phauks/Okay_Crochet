@@ -124,7 +124,14 @@ export function sayPattern(
 	terms: Terms = 'US',
 	say?: (line: Line, rows: readonly MadeRow[]) => string
 ): string {
-	const out = [name, ...pattern.notes.flatMap((n) => ['', say ? n : sayNote(n, terms)])];
+	const { sizes, options, about } = pattern;
+	const out = [
+		name,
+		...(sizes ? [`Size: ${sizes.names[sizes.on]}`] : []),
+		...options.map((o) => `Option: ${o.names[o.on]}`),
+		...(about.length ? ['', ...about.map((a) => (say ? a.text : sayNote(a.text, terms)))] : []),
+		...pattern.notes.flatMap((n) => ['', say ? n : sayNote(n, terms)])
+	];
 	pattern.parts.forEach((part, p) => {
 		if (part.copy && part.copy.at > 1) return;
 		out.push('', sayPart({ name: part.name }) + (part.copy ? ` (make ${part.copy.of})` : ''), '');

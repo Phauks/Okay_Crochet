@@ -7,7 +7,13 @@
 	let { entry, saved }: { entry?: Entry; saved?: SavedPattern } = $props();
 
 	const text = $derived(saved?.text ?? entry?.text ?? '');
-	const own = $derived(entry?.text !== undefined && entry.text === text);
+	/** The app's own pattern, word for word. In its own colors too, its picture is already drawn. */
+	const same = $derived(entry?.text !== undefined && entry.text === text);
+	const own = $derived(same && !saved?.colors && !saved?.size && !saved?.options);
+	const plan = $derived(same ? entry?.id : undefined);
+	const colors = $derived(saved?.colors);
+	const size = $derived(saved?.size);
+	const options = $derived(saved?.options);
 	const id = $derived(saved?.id);
 	const terms = $derived(saved?.terms ?? 'US');
 	const name = $derived(saved?.name ?? entry?.name ?? '');
@@ -16,16 +22,16 @@
 	let failed = $state(false);
 
 	$effect(() => {
-		// Only new words need a new picture, not a stitch made or a heart pressed.
+		// Only new words or colors need a new picture, not a stitch made or a heart pressed.
 		if (own || !text || !id || !frame) return;
-		const pattern = { id, text, terms };
+		const pattern = { id, text, terms, size, options, colors };
 		let url = '';
 		let gone = false;
 		const watch = new IntersectionObserver(
 			(seen) => {
 				if (!seen.some((s) => s.isIntersecting)) return;
 				watch.disconnect();
-				pictureOf(pattern, () => !gone)
+				pictureOf(pattern, plan, () => !gone)
 					.then((blob) => {
 						if (gone) return;
 						if (blob) drawn = url = URL.createObjectURL(blob);

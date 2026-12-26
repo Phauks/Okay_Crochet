@@ -17,19 +17,20 @@ export type Drawing =
 
 export interface Do {
 	words: string;
-	/** What the words mean, or what they count as. */
-	hint?: string;
+	/** What the words mean, in ours. */
+	means?: string;
+	/** The designer's own aside, such as what a chain counts as. */
+	aside?: string;
 	drawing?: Drawing;
 }
 export type Block =
 	| { kind: 'do'; list: Do[] }
 	/** `times` is "6 times", or "Repeat to end". */
 	| { kind: 'repeat'; list: Do[]; times: string }
-	/** Which rounds it's for, how many stitches it makes, or advice. */
-	| { kind: 'say'; words: string };
+	/** Advice, unless `is` says it's which rounds the line is for, or how many stitches it makes. */
+	| { kind: 'say'; words: string; is?: 'which' | 'total' };
 
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const TOTAL = /^That makes \d+ /;
 const TURN = /^(?:and )?turn your work$/i;
 
 /** Splits where `at` matches, but never inside brackets. */
@@ -95,18 +96,20 @@ function drawingOf(words: string): Drawing | undefined {
 
 function toDo(clause: string): Do {
 	let words = clause;
-	let hint: string | undefined;
+	let means: string | undefined;
+	let aside: string | undefined;
 	for (const what of [INC, DEC])
 		if (words.includes(what)) {
 			words = words.replace(` ${what}`, '');
-			hint = what.slice(1, -1);
+			means = what.slice(1, -1);
 		}
 	const counts = /^(.+) \(((?:counts as|does not|doesn't) [^()]+)\)$/i.exec(words);
-	if (counts) [, words, hint] = counts;
+	if (counts) [, words, aside] = counts;
 	const drawing = drawingOf(words);
 	return {
 		words: upper(words),
-		...(hint && { hint: upper(hint) }),
+		...(means && { means }),
+		...(aside && { aside: upper(aside) }),
 		...(drawing && { drawing })
 	};
 }
@@ -167,13 +170,22 @@ export function setOut(line: Line, terms: Terms = 'US'): Block[] {
 	const work = total ? body.slice(0, total.index) : body;
 	const after = total ? body.slice(total.index + total[0].length) : '';
 	return [
-		...(lead ? [{ kind: 'say', words: lead } as const] : []),
+		...(lead ? [{ kind: 'say', words: lead, is: 'which' } as const] : []),
 		...setOutWords(work),
-		...(total ? [{ kind: 'say', words: total[1] } as const] : []),
+		...(total ? [{ kind: 'say', words: total[1], is: 'total' } as const] : []),
 		...sentences(after).map((words) => ({ kind: 'say', words: `${words}.` }) as const)
 	];
 }
 
 /** Whether the words already give the number of stitches. */
 export const saysTotal = (blocks: readonly Block[]) =>
-	blocks.some((b) => b.kind === 'say' && TOTAL.test(b.words));
+	blocks.some((b) => b.kind === 'say' && b.is === 'total');
+
+/** Several things to do as one run of words, for a list where each line has to stay short. */
+export const inOneRun = (list: readonly Do[]): string =>
+	list
+		.map((d, i) => {
+			const words = i ? d.words.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase()) : d.words;
+			return d.aside ? `${words} (${d.aside.charAt(0).toLowerCase()}${d.aside.slice(1)})` : words;
+		})
+		.join(', ');

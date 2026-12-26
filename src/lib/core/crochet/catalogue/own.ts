@@ -666,6 +666,36 @@ const OWN: Own[] = [
 		finished: { from: [0.3, 0.3, 1] }
 	},
 	{
+		id: 'everyday-hat',
+		name: 'Everyday hat',
+		what: 'One hat in four sizes, with a plain edge or a warm folded brim.',
+		groups: ['To wear', 'Baby'],
+		level: 'Easy',
+		words: 'beanie cap winter head child kid adult family sizes brim hdc warm',
+		size: 'Baby to large adult, 16 to 23 inches around',
+		needs: ['Yarn needle', 'Tape measure'],
+		text: `Sizes: Baby (Child, Adult, Large adult)
+Finished size around: 16 (18, 21, 23) inches
+Gauge: 14 stitches and 10 rounds = 4 inches in half double crochet
+Yarn:
+A = yellow yarn
+With a plain edge: about 85 (110, 160, 185) yards of medium (worsted) yarn
+With a folded brim: about 125 (165, 230, 260) yards of medium (worsted) yarn
+Hook: 5 mm
+
+Hat:
+${rounds([8, 16, 24, 32, 40, 48, 56], { yarn: 'A', st: 'hdc' })}
+Sizes Child, Adult and Large adult only: Rnd 8: (6 hdc, 2 hdc in next st) x 8 (64)
+Sizes Adult and Large adult only: Rnd 9: (7 hdc, 2 hdc in next st) x 8 (72)
+Size Large adult only: Rnd 10: (8 hdc, 2 hdc in next st) x 8 (80)
+Rnds 8-14 (9-16, 10-19, 11-20): hdc in each st around (56 (64, 72, 80))
+Option 1: Plain edge
+Rnd 15 (17, 20, 21): sl st in each st around (56 (64, 72, 80)). Fasten off and weave in the ends.
+Option 2: Folded brim
+Rnds 15-19 (17-22, 20-26, 21-27): hdc in each st around (56 (64, 72, 80)). Fasten off, weave in the ends and fold the last 3 rounds up.`,
+		finished: { from: [0.3, 0.3, 1] }
+	},
+	{
 		id: 'baby-hat',
 		name: 'Baby hat',
 		what: 'A tiny soft pink hat with a pompom.',
