@@ -33,6 +33,7 @@ test('every pattern on offer has a picture that loads, or says where its photo i
 	for (const src of made)
 		expect((await request.get(src)).headers()['content-type']).toBe('image/webp');
 	const links = page.getByRole('region', { name: 'Free on other sites' });
+	await expect(links.getByRole('listitem').first()).toBeVisible();
 	await expect(links.getByText(/^Photo at/)).toHaveCount(await links.getByRole('listitem').count());
 });
 
