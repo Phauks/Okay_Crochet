@@ -76,7 +76,9 @@ export function factsOf({ parts }: Pattern, worked: readonly Worked[]): Facts {
 	};
 }
 
-const LESSON = {
+/** The lesson that shows how to make each stitch, by its id. */
+export const LESSON_FOR = {
+	ch: 'chain',
 	slst: 'slip-stitch',
 	sc: 'single-crochet',
 	hdc: 'half-double-crochet',
@@ -89,7 +91,7 @@ function count(row: MadeRow, use: (id: string) => void) {
 	for (const m of row.made) {
 		// Chains made to get up to height aren't counted as stitches, so a number here would be wrong.
 		if (m.bunch) use(BUNCH_LESSON[m.bunch.kind]);
-		else if (m.stitch !== 'ch' && !m.chains) use(LESSON[m.stitch]);
+		else if (m.stitch !== 'ch' && !m.chains) use(LESSON_FOR[m.stitch]);
 		if (m.kind === 'increase' && m.share?.at === 1) use('increase');
 		if (m.kind === 'decrease') use('decrease');
 	}

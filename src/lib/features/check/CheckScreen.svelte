@@ -136,6 +136,8 @@
 	{entry}
 	{saved}
 	photo={picture}
+	swatch={saved.swatch}
+	measured={(swatch) => library.change(saved.id, { swatch })}
 	first={offered ? 'overview' : 'steps'}
 	note={(p) => (lines(p) ? `${lines(p)} to look at` : undefined)}
 >
