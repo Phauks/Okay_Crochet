@@ -55,7 +55,8 @@ test('renames, deletes and brings a pattern back from a copy', async ({ page }) 
 	await page.getByRole('link', { name: /Bear for Sam/ }).click();
 	await page.getByRole('button', { name: 'Delete this pattern' }).click();
 	await page.getByRole('button', { name: 'Delete it' }).click();
-	await expect(page.getByRole('link', { name: 'Add your first pattern' })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Ready to make' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /Bear for Sam/ })).toHaveCount(0);
 
 	await page.getByLabel('Open a copy').setInputFiles(copy);
 	await expect(page.getByText('Brought in 1 pattern.')).toBeVisible();
