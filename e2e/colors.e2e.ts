@@ -33,6 +33,7 @@ test('swaps a yarn for the whole pattern, and back, without touching the words',
 	page
 }) => {
 	await paste(page);
+	await page.getByRole('tab', { name: 'Materials' }).click();
 	const back = page.getByRole('button', { name: "Back to the pattern's colors" });
 	await expect(back).toBeDisabled();
 	await page.getByRole('button', { name: 'Red (CA)' }).click();
@@ -40,10 +41,12 @@ test('swaps a yarn for the whole pattern, and back, without touching the words',
 	await expect(page.getByRole('button', { name: 'Teal instead of red (CA)' })).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Teal instead of red (CA)' })).toBeVisible();
+	await page.getByRole('tab', { name: 'Instructions' }).click();
 	await expect(page.getByLabel('Pattern line').first()).toHaveValue(
 		'Rnd 1: With CA, 6 sc in MR (6)'
 	);
 	await expect(page.getByText('With red yarn (CA)')).toBeVisible();
+	await page.getByRole('tab', { name: 'Materials' }).click();
 	await back.click();
 	await expect(page.getByRole('button', { name: 'Red (CA)' })).toBeVisible();
 	await expect(back).toBeDisabled();
@@ -51,7 +54,7 @@ test('swaps a yarn for the whole pattern, and back, without touching the words',
 
 test('changes color from any round while making, and keeps your place', async ({ page }) => {
 	await paste(page);
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	const color = page.getByRole('button', { name: 'Yarn color' });
 	await color.click();
@@ -88,7 +91,9 @@ test('changes color from any round while making, and keeps your place', async ({
 
 test("draws a library pattern in someone's own colors", async ({ page }) => {
 	await page.goto('/library/toadstool-pair');
-	await page.getByRole('button', { name: 'Make this' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
+	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('tab', { name: 'Materials' }).click();
 	await page.getByRole('button', { name: /^Red/ }).click();
 	await pick(page, 'Purple');
 	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
