@@ -3,6 +3,8 @@
  * people see (plain English, the count check, the 3D piece) is worked out from here.
  * Stitches are always held in US terms; UK patterns are converted as they are read.
  */
+import type { Choice, Sizes } from './sizes.ts';
+
 export type Stitch = 'ch' | 'slst' | 'sc' | 'hdc' | 'dc' | 'tr';
 
 /** One thing the hook does. `over` is how many stitches below it uses up; `make` is how many it leaves. */
@@ -30,8 +32,16 @@ export interface Strand {
 }
 
 export interface Line {
-	/** The designer's own words, untouched. */
+	/** The designer's own words, untouched but for the numbers of other sizes. */
 	source: string;
+	/** The whole line as printed, when it holds more than your size. */
+	printed?: string;
+	/** Its place in the pattern's `printed` lines. */
+	at?: number;
+	/** Why it isn't clear what this line is for. */
+	unclear?: string;
+	/** Rounds or rows before this that are only for other sizes or options. */
+	passed?: number[];
 	kind: 'round' | 'row' | 'chain' | 'note';
 	from: number;
 	to: number;
@@ -72,7 +82,23 @@ export interface Part {
 	copy?: { at: number; of: number };
 }
 
+/** Something printed before the first round that you need to know, such as the hook. */
+export interface About {
+	kind: 'gauge' | 'needs' | 'measures';
+	text: string;
+	at: number;
+}
+
 export interface Pattern {
+	/** Every line as printed, in order, with those that wrapped put back together. */
+	printed: string[];
+	/** Where each finishing step is in `printed`. */
+	finishingAt: number[];
+	/** The sizes it comes in, and the one these lines are for. */
+	sizes?: Sizes;
+	/** Other choices it gives, such as two kinds of edge. */
+	options: Choice[];
+	about: About[];
 	parts: Part[];
 	/** General advice given before the first part. */
 	notes: string[];

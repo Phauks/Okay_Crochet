@@ -7,7 +7,7 @@ import type { Action, Line, Made, MadeRow, Part, Step } from './pattern.ts';
 export interface Problem {
 	line: number;
 	row?: number;
-	what: 'missing' | 'unread' | 'count' | 'too-many' | 'left-over' | 'no-start';
+	what: 'missing' | 'unread' | 'count' | 'too-many' | 'left-over' | 'no-start' | 'unclear';
 	text: string;
 }
 
@@ -112,6 +112,7 @@ export function workPart(part: Part): Worked {
 	});
 
 	part.lines.forEach((line, index) => {
+		if (line.unclear) problems.push({ line: index, what: 'unclear', text: line.unclear });
 		if (line.kind === 'note' && line.unread === undefined) return;
 		if (line.unread !== undefined) {
 			problems.push({ line: index, what: 'unread', text: `I couldn't read "${line.unread}".` });
@@ -136,8 +137,9 @@ export function workPart(part: Part): Worked {
 					});
 			return;
 		}
-		const due =
+		let due =
 			(part.lines.slice(0, index).findLast((l) => l.kind === line.kind && l.to > 0)?.to ?? 0) + 1;
+		while (line.passed?.includes(due)) due++;
 		if (line.kind !== 'chain' && line.from > due) {
 			const word = line.kind === 'round' ? 'Round' : 'Row';
 			problems.push({
