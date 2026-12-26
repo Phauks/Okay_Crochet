@@ -6,7 +6,7 @@ test('teaches a stitch and practises it', async ({ page }) => {
 	await page.getByRole('link', { name: /^Lemon peel/ }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lemon peel');
 	await page.getByRole('link', { name: /Practise it/ }).click();
-	await page.getByRole('button', { name: 'I did that stitch' }).click();
+	await page.getByRole('button', { name: 'Forward one stitch' }).click();
 	await expect(page.getByText('Stitch 2 of 13')).toBeVisible();
 	await page.getByRole('link', { name: 'Lemon peel' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lemon peel');
@@ -43,12 +43,12 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 	await page.goto('/add');
 	await page.getByRole('button', { name: /Toadstool/ }).click();
 	await page.getByRole('button', { name: 'Start making' }).click();
-	await page.getByRole('button', { name: 'I did that stitch' }).click();
+	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	const nav = page.getByRole('navigation', { name: 'Main' });
 	await nav.getByRole('link', { name: 'Learn' }).click();
 	await expect(page).toHaveURL(/learn$/);
 	await nav.getByRole('link', { name: 'Making' }).click();
-	await expect(page.getByText('Stitch 2 of 6')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Round 2 done' })).toBeVisible();
 	await expect(nav.getByRole('link', { name: 'Making' })).toHaveAttribute('aria-current', 'page');
 	await nav.getByRole('link', { name: 'Patterns' }).click();
 	await expect(
@@ -100,6 +100,6 @@ test.describe('offline', () => {
 		await page.goto('/add');
 		await page.getByRole('button', { name: /Toadstool/ }).click();
 		await page.getByRole('button', { name: 'Start making' }).click();
-		await expect(page.getByText('Stitch 1 of 6')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 	});
 });

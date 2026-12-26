@@ -2,19 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { sayPart, sayPattern } from '#lib/core/crochet/english.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
-	import { startOf } from '#lib/core/crochet/place.ts';
 	import type { Line, MadeRow } from '#lib/core/crochet/pattern.ts';
+	import { stepOfLine, stepsOf } from '#lib/core/crochet/steps.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { SURE_ENOUGH } from '../add/sure-enough.ts';
 	import { library } from '../library/library.svelte.ts';
-	import {
-		changed,
-		placed,
-		progress,
-		readPattern,
-		withLine,
-		type Spot
-	} from '../library/read-pattern.ts';
+	import { changed, progress, readPattern, withLine, type Spot } from '../library/read-pattern.ts';
 	import { fileName, saveFile } from '../library/save-file.ts';
 	import Categories from '../library/Categories.svelte';
 	import Heart from '../library/Heart.svelte';
@@ -90,14 +83,11 @@
 		library.change(saved.id, { part, opened: Date.now() });
 		void goto(`/pattern/${saved.id}/make`);
 	}
-	/** Straight to making one line, keeping the old place in case it was a stray press. */
+	/** Straight to one line, to look at. Your place stays where it was. */
 	function jump(part: number, line: number) {
-		const was = saved.places[part] ?? 0;
-		const at = startOf(worked[part].rows, line);
-		library.change(saved.id, { part, places: placed(saved, part, at), opened: Date.now() });
-		void goto(`/pattern/${saved.id}/make`, {
-			state: was && was !== at ? { was: { part, at: was } } : {}
-		});
+		const step = stepOfLine(stepsOf(pattern.parts[part], worked[part].rows), line);
+		library.change(saved.id, { part, opened: Date.now() });
+		void goto(`/pattern/${saved.id}/make`, { state: { look: { part, step } } });
 	}
 	/** The pattern's own words are already the abbreviations, so showing them again says nothing. */
 	const already = (line: Line, rows: MadeRow[]) =>

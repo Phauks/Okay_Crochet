@@ -76,7 +76,8 @@ test('makes a pattern from the library', async ({ page }) => {
 	await page.getByRole('button', { name: 'Make this' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
 	await page.getByRole('button', { name: 'Start making' }).click();
-	await expect(page.getByText('Stitch 1 of 70')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Starting chain');
+	await expect(page.getByText('70 stitches', { exact: true })).toBeVisible();
 });
 
 test('saves a link to another site, and hands it to the reader', async ({ page }) => {

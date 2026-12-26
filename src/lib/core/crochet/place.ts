@@ -1,17 +1,6 @@
 import type { MadeRow } from './pattern.ts';
 
 /**
- * The stitch a line of the pattern begins at. A note such as "Stuff" has no stitches of its own, so
- * it's where the next row begins, or the end.
- */
-export function startOf(rows: readonly MadeRow[], line: number): number {
-	const first = rows.findIndex((r) => r.line >= line);
-	return rows
-		.slice(0, first < 0 ? rows.length : first)
-		.reduce((sum, row) => sum + row.made.length, 0);
-}
-
-/**
  * Where you are after the pattern changes: the same stitch of the same round. A round that got
  * shorter leaves you at its end, and rounds added after a finished piece are still to make.
  */
