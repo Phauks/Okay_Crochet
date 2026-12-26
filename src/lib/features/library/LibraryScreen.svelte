@@ -47,8 +47,7 @@
 						: saved.filter((c) => finding.show === 'saved' || c.saved?.favorite)
 				)
 			},
-			{ title: 'Ready to make', cards: found(offered.filter((c) => !c.entry?.link)) },
-			{ title: 'Free on other sites', cards: found(offered.filter((c) => c.entry?.link)) }
+			{ title: 'Ready to make', cards: found(offered) }
 		].filter((s) => s.cards.length)
 	);
 	const total = $derived(sections.reduce((n, s) => n + s.cards.length, 0));
@@ -164,7 +163,8 @@
 				<p class="lead">
 					{wanted
 						? `Each one opens a search for "${wanted}" on its own site.`
-						: 'Type something above and each one opens a search for it.'}
+						: 'Type something above and each one opens a search for it.'} When you find a pattern you
+					like, <a href="/add">add it here</a> and the app draws its picture.
 				</p>
 				<ul class="places">
 					{#each PLACES as { name, what, home, find } (name)}

@@ -64,7 +64,9 @@ export async function drawFinished(
 /** The finished piece and a camera with all of it in view, or undefined when there's nothing to see. */
 export function buildFinished(
 	words: Words,
-	{ parts: puts, beads = [], from = [0.3, 0.45, 1] }: Finished = {}
+	{ parts: puts, beads = [], from = [0.3, 0.45, 1] }: Finished = {},
+	/** One part on its own, by its place in the pattern, rather than all of them put together. */
+	only?: number
 ): Built | undefined {
 	const { pattern, worked } = readPattern(words);
 	const scene = new Scene();
@@ -79,12 +81,13 @@ export function buildFinished(
 
 	worked.forEach(({ rows }, i) => {
 		const count = rows.reduce((n, r) => n + r.made.length, 0);
-		const put = puts?.[i];
+		const put = only === undefined ? puts?.[i] : {};
+		if (only !== undefined && only !== i) return;
 		if (!count || (drawn && drawn + count > MOST_STITCHES)) return;
 		drawn += count;
 		const shape = layOut(rows);
 		const reach = Math.max(...shape.stitches.map((s) => Math.abs(s.top[0]))) + 0.7;
-		const at = put?.at ?? (puts ? [0, 0, 0] : [edge + reach, 0, 0]);
+		const at = put?.at ?? (puts || put ? [0, 0, 0] : [edge + reach, 0, 0]);
 		edge += reach * 2 + 1;
 		const place = new Matrix4().compose(
 			new Vector3(...at),
@@ -132,7 +135,7 @@ export function buildFinished(
 	}
 	const ball = new SphereGeometry(1, 24, 16);
 	extras.push(ball);
-	for (const { at, size: r, colour } of beads) {
+	for (const { at, size: r, colour } of only === undefined ? beads : []) {
 		const shiny = new MeshStandardMaterial({ color: colour, roughness: 0.25 });
 		extras.push(shiny);
 		const bead = new Mesh(ball, shiny);

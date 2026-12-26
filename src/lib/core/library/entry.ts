@@ -19,9 +19,7 @@ export interface Entry {
 	needs?: string[];
 	/** Where the pattern comes from, and what lets the app show it. */
 	source: string;
-	/** The pattern itself, when its license lets the app hold it. */
-	text?: string;
+	/** The pattern itself. A pattern the app can't hold isn't offered. */
+	text: string;
 	terms: SavedPattern['terms'];
-	/** Its own page on another site. */
-	link?: { href: string; by: string; unread?: boolean };
 }
