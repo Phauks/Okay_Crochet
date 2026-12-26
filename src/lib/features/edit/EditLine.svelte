@@ -43,7 +43,7 @@
 			)
 			.map((p) => {
 				const l = now.pattern.parts[part].lines[p.line];
-				return `${l.kind === 'row' ? 'Row' : 'Round'} ${p.row ?? l.from}: ${p.text}`;
+				return `${l.word ?? (l.kind === 'row' ? 'Row' : 'Round')} ${p.row ?? l.from}: ${p.text}`;
 			})
 	);
 

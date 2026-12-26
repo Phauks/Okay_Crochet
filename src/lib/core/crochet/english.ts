@@ -2,6 +2,7 @@
 import { sayLine, sayNote } from './exact.ts';
 import type { Terms } from './parse.ts';
 import type { Line, Made, MadeRow, Part, Pattern, Stitch } from './pattern.ts';
+import { notesBefore } from './steps.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
 import type { Worked } from './work.ts';
 
@@ -41,6 +42,23 @@ export const TOGETHER: string[] = [
 	'Wrap the yarn and pull it through all 3. Two stitches are now one.'
 ];
 
+/** Joining stitches taller than a single crochet, where each is left with its last loop on the hook. */
+const TALL_TOGETHER: string[] = [
+	'Make the next stitch, but stop before its last pull through.',
+	'Do the same in the stitch after it. You have 3 loops.',
+	'Wrap the yarn and pull it through all 3. Two stitches are now one.'
+];
+
+/** How to make one stitch, a step at a time. */
+export const howTo = (m: Made): string[] =>
+	m.chains
+		? HOW_TO.ch
+		: m.kind !== 'decrease'
+			? HOW_TO[m.stitch]
+			: m.stitch === 'sc'
+				? TOGETHER
+				: TALL_TOGETHER;
+
 const some = (n: number, s: Stitch) => `${n} ${STITCH_NAMES[s][n === 1 ? 0 : 1]}`;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -55,9 +73,13 @@ export function sayBefore(part: Part, rows: readonly MadeRow[], r: number): stri
 	const out: string[] = [];
 	if (last && part.lines[last.line].join && last.kind !== 'chain' && last.number !== row.number)
 		out.push('Slip stitch into the first stitch to close the round.');
+	if (last?.kind === 'chain' && row.start === 'ring' && part.lines[last.line].join)
+		out.push('Slip stitch into the first chain to close the ring.');
 	if (last && last.line !== row.line)
 		for (const l of part.lines.slice(last.line, row.line))
 			out.push(...(l.kind === 'note' ? [l.source] : l.notes));
+	if (row.copyOf !== undefined)
+		out.push(...notesBefore(part, rows, r).map((l) => part.lines[l].source));
 	if (line.yarn && last?.line !== row.line) out.push(`Use ${sayYarn(line.yarn)}.`);
 	if (row.ring)
 		out.push(
@@ -105,9 +127,20 @@ export const sayPart = ({ name, copy }: Pick<Part, 'name' | 'copy'>) => {
 /** What to do for one stitch, short enough to read with a hook in hand. */
 export function sayStitch(m: Made, row: MadeRow): string {
 	const name = STITCH_NAMES[m.stitch][0];
+	if (m.kind === 'chain' && m.chain && m.chain.of > 1)
+		return `Chain ${m.chain.at} of ${m.chain.of}`;
 	if (row.kind === 'chain' || m.kind === 'chain') return 'Chain 1';
+	if (m.travel) return 'Slip stitch into the next one, to move along';
+	if (m.chains)
+		return m.kind === 'decrease'
+			? `Chain ${m.chains}, then ${name} in the next stitch. Together they count as 1`
+			: `Chain ${m.chains}, which counts as a ${name}`;
 	if (row.start === 'ring')
 		return `${upper(name)} into the ${row.ring?.joined === false ? 'same chain' : 'ring'}`;
+	if (m.space)
+		return m.same || (m.share && m.share.at > 1)
+			? `${upper(name)} again, around the same chains`
+			: `${upper(name)} around the next chain-${m.space} space`;
 	if (m.kind === 'decrease') return `Join the next ${m.into.length} stitches into 1`;
 	if (m.kind === 'increase')
 		return m.share && m.share.at === 1

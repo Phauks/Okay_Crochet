@@ -81,7 +81,6 @@
 	controls.enableDamping = true;
 	controls.enablePan = false;
 	// Close enough to see one stitch, but never in among the yarn.
-	controls.minDistance = far * 0.45;
 	controls.maxDistance = far * 2;
 	controls.addEventListener('start', () => takeOver());
 	$effect(() => () => {
@@ -129,9 +128,25 @@
 
 	const want = new Vector3();
 	const centre = new Vector3();
-	/** A long, thin piece can't be seen whole while it's made, so the view travels along it. */
+	const heights = stitches.map((s) => s.top[1]);
+	const tall =
+		heights.reduce((a, b) => Math.max(a, b), -Infinity) -
+		heights.reduce((a, b) => Math.min(a, b), Infinity);
+	const across =
+		2 * stitches.reduce((most, s) => Math.max(most, Math.hypot(s.top[0], s.top[2])), 0);
 	// svelte-ignore state_referenced_locally
-	const long = !round && shape.radius > 14;
+	const big = shape.radius > 14;
+	/** A long, thin piece can't be seen whole while it's made, so the view travels along it. */
+	const long = big && (!round || tall > across * 2.5);
+	/** The start of a wide, flat round would be a speck, so the view moves out as it grows. */
+	const reach: number[] = [0];
+	if (big && round && tall < across * 0.2)
+		for (const s of stitches) reach.push(Math.max(reach.at(-1)!, Math.hypot(...s.top)));
+	const farNow = () =>
+		reach.length > 1 && made < stitches.length
+			? Math.min(far, Math.max(reach[made] + 1, 5) * 3.9)
+			: far;
+	controls.minDistance = long || reach.length > 1 ? Math.min(far * 0.45, 12) : far * 0.45;
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 	useTask((dt) => {
 		const s = stitches[Math.min(made, stitches.length - 1)];
@@ -161,16 +176,19 @@
 				want.copy(out).multiplyScalar(0.8);
 				want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
 			}
-			want.setLength(far);
+			const distance = farNow();
+			want.setLength(distance);
 			const whole = !long || made >= stitches.length;
-			centre.copy(whole ? new Vector3() : top);
+			if (whole) centre.set(0, 0, 0);
+			else if (round) centre.set(0, top.y, 0);
+			else centre.copy(top);
 			controls.target.lerp(centre, ease);
 			if (long) want.setLength(whole ? far : 30).add(controls.target);
 			// Round pieces are circled, not cut through, and any zoom eases back out.
 			const away = camera.position.length();
 			const turn = still ? 1 : 1 - Math.exp(-dt * 1.6);
 			camera.position.lerp(want, turn);
-			if (!long) camera.position.setLength(away + (far - away) * turn);
+			if (!long) camera.position.setLength(away + (distance - away) * turn);
 		}
 		lamp.position.copy(camera.position);
 		controls.update();

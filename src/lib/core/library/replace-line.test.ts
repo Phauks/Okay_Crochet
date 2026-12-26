@@ -35,3 +35,13 @@ it('changes a line that wrapped, and one with a bullet', () => {
 it('leaves the text alone when the line is not in it', () => {
 	expect(replaceLine(TEXT, ['Not here'], 0, 'NEW')).toBe(TEXT);
 });
+
+it('finds a line that runs over the foot of a page', () =>
+	expect(
+		replaceLine(
+			'R1 sc, (6 scs,\n© Someone 2020\n2 ch-1s)\nR2 sc',
+			['R1 sc, (6 scs, 2 ch-1s)'],
+			0,
+			'R1 dc'
+		)
+	).toBe('R1 dc\nR2 sc'));

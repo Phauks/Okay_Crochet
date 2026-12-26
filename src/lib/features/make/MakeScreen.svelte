@@ -3,14 +3,7 @@
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { Canvas } from '@threlte/core';
-	import {
-		HOW_TO,
-		sayAfter,
-		sayBefore,
-		sayPart,
-		sayStitch,
-		TOGETHER
-	} from '#lib/core/crochet/english.ts';
+	import { howTo, sayAfter, sayBefore, sayPart, sayStitch } from '#lib/core/crochet/english.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import { saysTotal, setOut } from '#lib/core/crochet/set-out.ts';
 	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
@@ -106,7 +99,7 @@
 	const full = $derived(into >= step.count);
 	const next = $derived(shape.stitches[step.start + Math.min(into, step.count - 1)]);
 	const row = $derived(rows[next.row]);
-	const how = $derived(next.made.kind === 'decrease' ? TOGETHER : HOW_TO[next.made.stitch]);
+	const how = $derived(howTo(next.made));
 	const repeat = $derived(next.made.repeat);
 	const count = $derived(
 		full
@@ -195,22 +188,24 @@
 		sewing = i === pattern.parts.length;
 		if (!sewing && i !== part) choose(i);
 	}
+	/** The line whose words say how to make a step: its own, or the one it repeats. */
+	const wordsOf = (s: OneStep) => making.lines[s.sameAs?.line ?? s.line];
 	/** How to make the stitches in the step on screen. */
 	const lessons = $derived(
-		lessonsIn([making.lines[step.line]]).flatMap((id) => LESSONS.find((l) => l.id === id) ?? [])
+		lessonsIn([wordsOf(step)]).flatMap((id) => LESSONS.find((l) => l.id === id) ?? [])
 	);
 
 	const past = (i: number) => i < mine || done;
-	const sayOf = (l: number) =>
+	const sayOf = (l: number, of?: readonly number[]) =>
 		sayIn(
 			wording.is,
 			making.lines[l],
-			rows.filter((r) => r.line === l),
+			of ? of.map((r) => rows[r]) : rows.filter((r) => r.line === l),
 			terms
 		);
 	/** The words after "Round 3:", which is already said beside them. */
 	const saidOf = (s: OneStep) => {
-		const said = sayOf(s.line);
+		const said = sayOf(s.sameAs?.line ?? s.line, s.sameAs && s.rows);
 		const rest = said.replace(/^(?:rounds?|rows?|rnds?) [\d\s–-]+(?:(?:to|and) \d+)?: /i, '');
 		return rest.charAt(0).toUpperCase() + rest.slice(1);
 	};
@@ -247,11 +242,15 @@
 		return () => clearInterval(timer);
 	});
 
+	/** The name of the stretch a step is in, such as "Legs". */
+	const stretchOf = (s: OneStep) =>
+		making.lines.slice(0, s.line).findLast((l) => l.section)?.source;
+
 	/** "Rounds 1 to 10", or "Starting chain to row 2". */
 	function spanOf(first: OneStep, last: OneStep): string {
 		if (first === last) return nameOfStep(first);
-		return first.kind === last.kind
-			? `${first.kind === 'round' ? 'Rounds' : 'Rows'} ${first.number} to ${last.number}`
+		return first.kind === last.kind && first.number
+			? `${nameOfStep(first).replace(' ', 's ')} to ${last.number}`
 			: `${nameOfStep(first)} to ${nameOfStep(last).toLowerCase()}`;
 	}
 
@@ -345,11 +344,11 @@
 		aria-label="{nameOfStep(s)}: {saidOf(s)}"
 		onclick={() => lookAt(i)}
 	>
-		<b>{s.kind === 'chain' ? 'Ch' : s.number}</b>
+		<b>{s.kind === 'chain' ? 'Ch' : s.number || 'Ring'}</b>
 		{#if short}
 			<span class="words">{saidOf(s)}</span>
 		{:else}
-			<SetOutShort blocks={setOut(making.lines[s.line], terms).filter((b) => !('is' in b))} />
+			<SetOutShort blocks={setOut(wordsOf(s), terms).filter((b) => !('is' in b))} />
 		{/if}
 		<span class={{ mine: i === mine && !done }}>
 			{i === mine && !done ? 'My place' : past(i) ? 'Done' : s.count}
@@ -375,7 +374,15 @@
 			</button>
 			{#if unfolded[side]}
 				<ol class="queue">
-					{#each steps.slice(from, to) as s, n (from + n)}<li>{@render one(s, from + n)}</li>{/each}
+					{#each steps.slice(from, to) as s, n (from + n)}
+						<li>
+							{#each s.notes.filter((l) => making.lines[l].section) as l (l)}
+								<h2 class="stretch">{sayOf(l)}</h2>
+							{/each}
+							{#if s.sameAs && s.nth === 1}<p class="note">{sayOf(s.line)}</p>{/if}
+							{@render one(s, from + n)}
+						</li>
+					{/each}
 				</ol>
 			{/if}
 		</li>
@@ -425,29 +432,36 @@
 				<li>
 					{const s = $derived(step)}
 					{const i = $derived(on)}
-					{const blocks = $derived(short ? undefined : setOut(making.lines[s.line], terms))}
+					{const blocks = $derived(short ? undefined : setOut(wordsOf(s), terms))}
+					{const stretch = $derived(stretchOf(s))}
 					<article bind:this={card} aria-current="step">
-						{#each s.notes as l (l)}<p class="note">{sayOf(l)}</p>{/each}
+						{#if stretch}<p class="stretch">{stretch}</p>{/if}
+						{#if s.sameAs}<p class="note">{sayOf(s.line)}</p>{/if}
+						{#each s.notes.filter((l) => !making.lines[l].section) as l (l)}
+							<p class="note">{sayOf(l)}</p>
+						{/each}
 						<header>
 							<h1>{nameOfStep(s)}</h1>
 							<span>
-								{s.of > 1
-									? `${s.nth} of ${s.of} the same`
-									: blocks && saysTotal(blocks)
-										? ''
-										: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
+								{s.sameAs
+									? `Same as ${nameOfStep({ ...s, number: s.sameAs.number }).toLowerCase()}`
+									: s.of > 1
+										? `${s.nth} of ${s.of} the same`
+										: blocks && saysTotal(blocks)
+											? ''
+											: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
 							</span>
 						</header>
 						{#if blocks}
 							<SetOut {blocks} />
 						{:else}
-							<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
+							<p class="said">{s.of > 1 && !s.sameAs ? sayOf(s.line) : saidOf(s)}</p>
 						{/if}
 						{#each s.after as l (l)}<p class="note">{sayOf(l)}</p>{/each}
 						{#if i === steps.length - 1 && !s.after.length && !making.lines[s.line].notes.length}
 							<p class="soft">{sayAfter(making, rows)}</p>
 						{/if}
-						<p class="soft">Pattern: {making.lines[s.line].source}</p>
+						<p class="soft">Pattern: {wordsOf(s).source}</p>
 						{#if color !== yarn.hex}
 							<p class="mine">
 								Your yarn: {shade ?? 'your own color'}{yarn.said
@@ -568,8 +582,8 @@
 			</div>
 			<div class="ends">
 				<span>
-					{step.kind === 'chain'
-						? 'Starting chain'
+					{step.kind === 'chain' || !step.number
+						? nameOfStep(step)
 						: `${nameOfStep(step)} of ${steps.at(-1)!.number}`}
 				</span>
 				<span>
@@ -822,6 +836,10 @@
 		margin: 0.35rem 0 0.4rem;
 		font-size: 1.25rem;
 		line-height: 1.4;
+	}
+	.stretch {
+		font: 700 1.05rem/1.3 var(--title);
+		margin-bottom: 0.25rem;
 	}
 	.note {
 		margin-bottom: 0.5rem;

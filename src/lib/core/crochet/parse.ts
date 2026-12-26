@@ -1,6 +1,6 @@
 /** Reads written crochet instructions into data. Anything it can't read is kept and flagged, never guessed. */
 import type { Choices } from '../library/saved.ts';
-import type { About, Action, Line, Part, Pattern, Step, Stitch } from './pattern.ts';
+import type { About, Action, Counted, Into, Line, Part, Pattern, Step, Stitch } from './pattern.ts';
 import { isMarker, settle } from './sizes.ts';
 
 export type Terms = 'US' | 'UK';
@@ -60,24 +60,55 @@ class Unread extends Error {}
 
 const plain = (stitch: Stitch): Action => ({ stitch, make: 1, over: stitch === 'ch' ? 0 : 1 });
 
+/** Remarks on where you are in the piece, which ask for nothing. */
+const REMARK =
+	/\s*\((?:(?:begin|finish|start|end)(?:s|ing)? (?:the )?[a-z]+|(?:one )?on (?:the |each )?(?!back|front|other|right|wrong)[a-z]+|[a-z]+ (?:completed?|done|finished|made))\)/gi;
+
+/** The same at the end of something to do, or before it, apart from the words. */
+export const ASIDE = new RegExp(
+	`^(.+?)${REMARK.source.replace('\\(', '\\((').replace(/\\\)$/, ')\\)')}$`,
+	'i'
+);
+
 function tidy(text: string): string {
-	return text
-		.toLowerCase()
-		.replace(/[–—]/g, '-')
-		.replace(/[×✕]/g, 'x')
-		.replace(
-			/\b(one|two|three|four|five|six|seven|eight|nine|ten|twice|once)\b/g,
-			(w) => NUMBER_WORDS[w]
-		)
-		.replace(/\bslst\b/g, 'sl st')
-		.replace(/\bstitch(es)?\b(?<!slip stitch)/g, 'st')
-		.replace(/\bsts\b/g, 'st')
-		.replace(/\((?:inc|dec|sc)[^()]* made\)|\(beg sc\)/g, '')
-		.replace(/\bbeginning\b/g, 'beg')
-		.replace(/\bst (?=\[)/g, 'st, ')
-		.replace(/\b(magic (ring|circle|loop)|mc|mr)\b/g, 'ring')
-		.replace(/\s+/g, ' ')
-		.trim();
+	return (
+		text
+			.toLowerCase()
+			.replace(REMARK, '')
+			// "sk scs and slsts" is all of them, while "sk dc" is one.
+			.replace(
+				/\b(?:sk|skip|miss) (?:the )?((?:sc|dc|hdc|tr|htr|dtr|slst|sl st)s)(?: and (?:the )?((?:sc|dc|hdc|tr|htr|dtr|slst|sl st)s))?(?=\s*[,.;*]|$)/g,
+				(_, a: string, b?: string) => `sk all ${a.slice(0, -1)}${b ? ` & ${b.slice(0, -1)}` : ''}`
+			)
+			.replace(/\b(slst|ch|sc|hdc|dc|tr|htr|dtr)s\b/g, '$1')
+			.replace(/(\dtog)s\b/g, '$1')
+			.replace(/\b(\d+)(?=(?:sc|hdc|dc|tr|htr|dtr)\b)/g, '$1 ')
+			// A raised "st" comes off the page as a word of its own.
+			.replace(/\b(\d+) (st|nd|rd|th) (?=ch of\b)/g, '$1$2 ')
+			.replace(/\binto\b/g, 'in')
+			.replace(/\b(?:spaces?|sps)\b/g, 'sp')
+			.replace(/\bin (?:the )?circle\b/g, 'in ring')
+			.replace(/[–—]/g, '-')
+			.replace(/[×✕]/g, 'x')
+			.replace(
+				/\b(one|two|three|four|five|six|seven|eight|nine|ten|twice|once)\b/g,
+				(w) => NUMBER_WORDS[w]
+			)
+			.replace(/\bslst\b/g, 'sl st')
+			.replace(/\bstitch(es)?\b(?<!slip stitch)/g, 'st')
+			.replace(/\bsts\b/g, 'st')
+			.replace(/\((?:inc|dec|sc)[^()]* made\)|\(beg sc\)/g, '')
+			.replace(/\bbeginning\b/g, 'beg')
+			.replace(/\bst (?=\[)/g, 'st, ')
+			.replace(/\b(magic (ring|circle|loop)|mc|mr)\b/g, 'ring')
+			.replace(
+				/^(?:make |start |begin )?(?:with )?(?:a )?ring with (\d+ [a-z ]+?)\.?$/,
+				'$1 in ring'
+			)
+			.replace(/\b(sc|hdc|dc|tr|htr|dtr|sl st)(?= (?:next|same)\b)/g, '$1 in')
+			.replace(/\s+/g, ' ')
+			.trim()
+	);
 }
 
 /** Split on commas and "then"/"and", but never inside brackets. */
@@ -119,6 +150,73 @@ class Reader {
 		return this.#names[name];
 	}
 
+	/** "*a, b*. Repeat *-* 5 times", with "**c**. Repeat **-** 2 times" inside it, as brackets. */
+	dashed(text: string): string {
+		const times = (n: string, more?: string) => `x ${n}${more ? ' more' : ''}`;
+		return text
+			.replace(
+				/\*\*\s*([^*]+?)[\s,.;]*\*\*[\s,.;]*rep(?:eat)? (?:from )?\*\* ?(?:-|to) ?\*\* (?:a total of )?(\d+) (more )?(?:times|x)\b/g,
+				(_, body: string, n: string, more?: string) => `[${body}] ${times(n, more)}`
+			)
+			.replace(
+				/\*\s*([^*]+?)[\s,.;]*\*?[\s,.;]*rep(?:eat)? (?:from )?\* ?(?:-|to) ?\* (?:a total of )?(\d+) (more )?(?:times|x)\b/g,
+				(_, body: string, n: string, more?: string) => `[${body}] ${times(n, more)}`
+			);
+	}
+
+	/** What's named after "in": "next 3 dc", "same st", "next ch-3 sp", "1st ch of ch-2 sp". */
+	place(text: string): { into?: Into; same?: boolean; times: number } | undefined {
+		const st = this.#st;
+		if (new RegExp(`^(?:the )?same (?:st|sp|ch-\\d+ sp|(?:${st})(?:\\dtog)?)$`).test(text))
+			return { same: true, times: 1 };
+		let m = /^(?:the )?(?:(\d+)(?:st|nd|rd|th) ch of )?(?:the )?(?:next )?(?:ch-(\d+) )?sp$/.exec(
+			text
+		);
+		if (m)
+			return {
+				into: { space: m[2] ? +m[2] : 'any', ...(m[1] && { chain: +m[1] }) },
+				times: 1
+			};
+		m = new RegExp(
+			`^(?:each of )?(?:the )?(?:next |first |last )?(?:(\\d+) )?(?:(st|ch)|(${st})(\\dtog)?)$`
+		).exec(text);
+		if (!m) return undefined;
+		return {
+			...(m[3] && { into: { stitch: this.stitch(m[3]), ...(m[4] && { together: true }) } }),
+			...(m[2] === 'ch' && { into: { stitch: 'ch' as const } }),
+			times: +(m[1] ?? 1)
+		};
+	}
+
+	/** "sk next dc2tog", "sk dc2tog and 4 dc", "sk dc2tog and sc in next dc" */
+	skips(text: string): Step[] | undefined {
+		const all = /^(?:sk|skip|miss) all ([a-z ]+?)(?: & ([a-z ]+))?$/.exec(text);
+		if (all)
+			return [
+				{
+					act: {
+						stitch: 'skip',
+						make: 0,
+						over: 1,
+						run: [all[1], all[2]].flatMap((s) => (s ? [this.stitch(s)] : []))
+					},
+					times: 1
+				}
+			];
+		const list = /^(?:sk|skip|miss) (.+)$/.exec(text)?.[1].split(' and ');
+		if (!list) return undefined;
+		const out: Step[] = [];
+		for (const [i, item] of list.entries()) {
+			const at = / in |same/.test(item) ? undefined : this.place(item.replace(/^(\d+)$/, '$1 st'));
+			if (!at) return i ? [...out, ...this.steps(list.slice(i).join(' and '))] : undefined;
+			out.push({
+				act: { stitch: 'skip', make: 0, over: 1, ...(at.into && { into: at.into }) },
+				times: at.times
+			});
+		}
+		return out;
+	}
+
 	steps(text: string): Step[] {
 		// *a, b; rep from * around / to end / to last 2 st / 5 times
 		const star =
@@ -146,13 +244,18 @@ class Reader {
 		return clauses(text).flatMap((c) => this.clause(c));
 	}
 
-	clause(c: string): Step[] {
-		// (a, b) x 6 and [a, b] 6 times
-		const group = /^[([](.+)[)\]]\s*(?:x\s*(\d+)|(\d+)\s*(?:x|times)|(around|across|to end))$/.exec(
-			c
+	clause(text: string): Step[] {
+		// "and on the body dc in next dc"
+		const c = text.replace(
+			/^on the (?!back|front|other|opposite|right|wrong)[a-z]+ (?=\S+ in )/,
+			''
 		);
+		// (a, b) x 6 and [a, b] 6 times
+		const group =
+			/^[([](.+)[)\]]\s*(?:x\s*(\d+)( more)?|(\d+)\s*(?:x|times)|(around|across|to end))$/.exec(c);
 		if (group) {
-			const [, body, a, b] = group;
+			const [, body, a, more, b] = group;
+			if (more) return [{ group: this.steps(body), times: +a + 1, more: true }];
 			return [{ group: this.steps(body), times: a || b ? +(a ?? b) : 'to-end' }];
 		}
 		// inc x 6, sc x 4
@@ -167,6 +270,18 @@ class Reader {
 		}
 		const act = this.action(c);
 		if (act) return [act];
+		const skips = this.skips(c);
+		if (skips) return skips;
+		const named = new RegExp(`^(?:(\\d+) )?(${this.#st}) in (.+)$`).exec(c);
+		const at = named && this.place(named[3]);
+		if (at) {
+			const [, make, st] = named;
+			const { into, same, times } = at;
+			const act = { stitch: this.stitch(st), over: same ? 0 : 1, ...(into && { into }) };
+			return same
+				? [{ act: { ...act, make: 1, same }, times: +(make ?? 1) }]
+				: [{ act: { ...act, make: +(make ?? 1) }, times }];
+		}
 		throw new Unread(c);
 	}
 
@@ -188,8 +303,10 @@ class Reader {
 				))
 		)
 			return { act: { stitch: 'sc', make: 2, over: 1 }, times: +(m[1] ?? m[2] ?? m[3] ?? 1) };
-		if (new RegExp(`^inc(?:rease)? ${each}$`).test(c))
+		if (new RegExp(`^inc(?:rease)? (?:${each}|around|across)$`).test(c))
 			return { act: { stitch: 'sc', make: 2, over: 1 }, times: 'each' };
+		if (/^(?:inv(?:isible)? ?)?dec(?:rease)? (?:around|across)$/.test(c))
+			return { act: { stitch: 'sc', make: 1, over: 2 }, times: 'each' };
 		if (
 			(m =
 				/^(?:(\d+) )?(?:inv(?:isible)? ?)?dec(?:rease)?s?(?: (\d+))?(?: (?:over|in) (?:the )?next 2 st)?$/.exec(
@@ -197,7 +314,11 @@ class Reader {
 				))
 		)
 			return { act: { stitch: 'sc', make: 1, over: 2 }, times: +(m[1] ?? m[2] ?? 1) };
-		if ((m = new RegExp(`^(${st}) ?(\\d+) ?tog(?: (?:over|in) (?:the )?next \\d+ st)?$`).exec(c)))
+		if (
+			(m = new RegExp(
+				`^(${st}) ?(\\d+) ?tog(?: (?:(?:over|in) (?:the )?next \\d+ st|beg in (?:the )?next \\S+))?$`
+			).exec(c))
+		)
 			return { act: { stitch: this.stitch(m[1]), make: 1, over: +m[2] }, times: 1 };
 		// ch 3
 		if ((m = /^(?:ch|chain) ?(\d+)$/.exec(c) ?? /^(\d+) ch$/.exec(c)))
@@ -227,7 +348,10 @@ class Reader {
 				`^(?:1 )?(${st}) in (?:the |each of the )?(?:next|first|last) (?:(\\d+) )?(?:st|ch)$`
 			).exec(c))
 		)
-			return { act: plain(this.stitch(m[1])), times: +(m[2] ?? 1) };
+			return {
+				act: { ...plain(this.stitch(m[1])), ...(/ ch$/.test(c) && { into: { stitch: 'ch' } }) },
+				times: +(m[2] ?? 1)
+			};
 		// 4 sc, sc 4, sc
 		if ((m = new RegExp(`^(\\d+) (${st})$`).exec(c)))
 			return { act: plain(this.stitch(m[2])), times: +m[1] };
@@ -238,7 +362,7 @@ class Reader {
 }
 
 const HEAD =
-	/^\s*(rnds?|rounds?|rows?|r)\.?\s*(\d+)(?:\s*(?:-|–|—|to|&|and)\s*(\d+))?(?:\s*\((?:rs|ws|right side|wrong side)\))?(?:\s*[:.)-]\s*|\s+(?=[([*\d]|sc|dc|hdc|inc|dec|ch|sk|rep|with))(.*)$/i;
+	/^\s*(rnds?|rounds?|rows?|r)\.?\s*(\d+)(?:\s*(?:-|–|—|to|&|and)\s*(\d+))?(?:\s*\((?:rs|ws|right side|wrong side)\))?(?:\s*[:.)-]\s*|\s+(?=[([*\d]|sc|dc|hdc|inc|dec|ch|sk|sl ?st|rep|with))(.*)$/i;
 /** Starts like a round or row, whether or not the rest can be read. */
 const ROWISH = /^\W*(rnds?|rounds?|rows?)\b(?![(/]|[^:]*=)/i;
 
@@ -269,7 +393,9 @@ function fromHook(text: string): { skip: number; rest: string } {
 
 /** Stitches into a ring use up nothing below. */
 const overRing = (steps: Step[]): Step[] =>
-	steps.map((s) => ('act' in s ? { ...s, act: { ...s.act, over: 0 } } : s));
+	steps.map((s) =>
+		'act' in s ? { ...s, act: { ...s.act, over: 0 } } : { ...s, group: overRing(s.group) }
+	);
 
 const blank = (source: string, kind: Line['kind']): Line => ({
 	source,
@@ -285,11 +411,41 @@ const blank = (source: string, kind: Line['kind']): Line => ({
 	notes: []
 });
 
+/** "(12 dcs, 6 ch-1 spaces)" at the end of a line, with or without its first bracket. */
+const TALLY =
+	/[\s.,;]*[([]?((?:\d+ (?:(?:sl ?sts?|[a-z]{2,3})(?:\dtog)?s?|ch-\d+(?:s| ?sps?| ?spaces?)?)\s*,\s*)+\d+ (?:(?:sl ?sts?|[a-z]{2,3})(?:\dtog)?s?|ch-\d+(?:s| ?sps?| ?spaces?)?))\s*[)\]][.\s]*$/i;
+
+function tallyIn(text: string, read: Reader): { at: number; tally: Counted[] } | undefined {
+	const found = TALLY.exec(text);
+	if (!found) return undefined;
+	const tally: Counted[] = [];
+	for (const item of found[1].split(/\s*,\s*/)) {
+		const [, n, what] = /^(\d+) (.+)$/.exec(tidy(item))!;
+		const space = /^ch-(\d+)/.exec(what);
+		const st = /^(.+?)(\dtog)?$/.exec(what)!;
+		if (space) tally.push({ count: +n, space: +space[1] });
+		else if (read.stitch(st[1]))
+			tally.push({ count: +n, stitch: read.stitch(st[1]), ...(st[2] && { together: true }) });
+		else return undefined;
+	}
+	return { at: found.index, tally };
+}
+
 export function parseLine(source: string, terms: Terms = 'US'): Line {
 	const read = new Reader(terms);
 	const head = HEAD.exec(source);
 	if (!head) {
-		const chain = /^\s*(?:ch|chain)\s*(\d+)\b\.?\s*(.*)$/i.exec(source);
+		const ring = /^(\d+) ([a-z ]+) in ring$/.exec(tidy(source).replace(/\.$/, ''));
+		if (ring && read.stitch(ring[2])) {
+			const line = blank(source, 'round');
+			line.start = 'ring';
+			line.steps = overRing(read.steps(`${ring[1]} ${ring[2]}`));
+			return line;
+		}
+		const chain =
+			/^\s*(?:(?:base|foundation)(?: (?:chain|ch|ring|round|rnd))?\s*:\s*)?(?:ch|chain)\s*(\d+)\b\.?\s*(.*)$/i.exec(
+				source
+			);
 		if (!chain) {
 			const line = blank(source, 'note');
 			if (ROWISH.test(source)) line.unread = source;
@@ -298,7 +454,12 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 		const line = blank(source, 'chain');
 		line.start = 'chain';
 		line.steps = [{ act: plain('ch'), times: +chain[1] }];
-		if (chain[2]) line.notes.push(chain[2]);
+		const rest = chain[2].replace(
+			/^[,;.]?\s*(?:and )?join (?:with (?:a )?(?:sl ?st|slip stitch) )?(?:to|in|into) (?:the )?(?:first|beg\w*|1st)(?: (?:ch|chain|st|stitch))?\b[.,;]?\s*/i,
+			() => ((line.join = true), '')
+		);
+		const note = line.join ? rest.replace(REMARK, '').trim() : rest;
+		if (note) line.notes.push(note);
 		return line;
 	}
 	const [, word, from, to, body] = head;
@@ -312,21 +473,27 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 
 	let text = body.trim();
 	// The printed count: "(18)", "[18 sts]", "(19 sc)", "- 18 sts". Sentences after it are notes.
+	const listed = tallyIn(text, read);
+	if (listed) {
+		line.tally = listed.tally;
+		text = text.slice(0, listed.at);
+	}
 	const joined = /\bjoin\W*(\d+)\s*sts?\b[.,;]?\s*(.*)$/i.exec(text);
-	const count = joined
-		? undefined
-		: /\s*(?:[([]\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr|htr)?(?:\s*total)?\s*[)\]]|[-–—=]+\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr)?|(?<=\b(?:join|turn|around|across))\s+(\d+)\s*sts?)\s*(?:[,;]?\s*$|\.\s*(.*)$)/i.exec(
-				text
-			);
+	const count =
+		joined || listed
+			? undefined
+			: /\s*(?:[([]\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr|htr)?(?:\s*total)?\s*[)\]]|(?<!\bch(?:ain)?\s?)[-–—=]+\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr)?|(?<=\b(?:join|turn|around|across))\s+(\d+)\s*sts?)\s*(?:[,;]?\s*$|\.\s*(.*)$)/i.exec(
+					text
+				);
 	if (joined) {
 		line.stated = +joined[1];
 		line.join = true;
 		if (/[a-z]{3}/i.test(joined[2])) line.notes.push(joined[2]);
 		text = text.slice(0, joined.index).replace(/[,;]\s*$/, '');
-	} else if (!count && line.kind === 'round') {
+	} else if (!count && !listed && line.kind === 'round') {
 		// Glare often takes the end of a line: "join" and a count that can't be made out.
 		text = text.replace(
-			/[,;.]\s*(?:join\b[^,;()[\]]{1,12}|(?:joi|jo|ju|jun|juin|jom|loin|foin)\b[^,;()[\]]{0,12})$/i,
+			/[,;.]\s*(?:join\b(?!\s+(?:with|to|in|into)\b|\W*$)[^,;()[\]]{1,12}|(?:joi|jo|ju|jun|juin|jom|loin|foin)\b[^,;()[\]]{0,12})$/i,
 			() => {
 				line.join = line.faint = true;
 				return '';
@@ -359,6 +526,20 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 		return line;
 	}
 
+	// "replacing final dc in last repeat with a slst in top of initial ch-3"
+	text = read
+		.dashed(text)
+		.replace(
+			/[,.;]?\s*replacing (?:the )?(?:final|last) \S+(?: st)? (?:in|of) (?:the )?last rep(?:eat)? with (?:a )?(?:sl st|join)[^,;]*$/,
+			() => ((line.join = line.joinsLast = true), '')
+		);
+	// Slip stitches along to where the round starts are followed by its chain, or go back into that place.
+	let travel = '';
+	if (line.kind === 'round')
+		text = text.replace(
+			/^((?:sl st in [^,;[\]()]+[,;]\s*)+)(?=ch \d|(?:\d+ )?\S+ in (?:the )?same\b|[[(]?\s*(?:\d+ )?\S+ in (?:the )?(?:next )?(?:ch-\d+ )?sp\b)/,
+			(_, moves: string) => ((travel = moves), '')
+		);
 	// "Ch 3, join with a sl st to beg ch to form a ring."
 	text = text.replace(
 		/^ch (\d+)\b[^.\d]*?\bto (?:form|make) (?:a )?ring[.,;]?\s*/,
@@ -378,15 +559,26 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 
 	text = text
 		.replace(
-			/[,.;]?\s*(?:and )?(?:join(?: with (?:a )?sl st)?(?: (?:in|to) (?:the )?(?:first|top|beg)[^,.;]*)?|sl st (?:in|to) (?:the )?(?:first|top|beg)[^,.;]*)(?=$|[,.;])/g,
+			/[,.;]?\s*(?:and )?(?:join(?: with (?:a )?sl st)?(?: (?:in|to) (?:the )?(?:first|top|beg|initial)[^,.;]*)?|sl st (?:in|to) (?:the )?(?:first|top|beg|initial)[^,.;]*)(?=$|[,.;])/g,
 			() => ((line.join = true), '')
 		)
 		.replace(/[,.;]?\s*(?:and )?turn(?=$|[,.;])/g, () => ((line.turn = true), ''))
 		.replace(
-			/^ch (\d+) \(counts as (?:the )?(?:first |1 )?(\w+)[^)]*\)[,.;]?\s*(?:turn[,.;]?)?/,
-			(_, _n, st: string) => {
+			/^ch (\d+)(?:,| and) (\S+) in (?:the )?next (?:st|\2) \(counts as (?:a |the )?(?:first )?\2 ?(\d) ?tog[^)]*\)[,.;]?\s*/,
+			(all, n: string, st: string, over: string) => {
+				if (!read.stitch(st)) return all;
 				line.steps.push({
-					act: { stitch: 'ch', make: 1, over: 1, standsFor: read.stitch(st) },
+					act: { stitch: 'ch', make: 1, over: +over, standsFor: read.stitch(st), chains: +n },
+					times: 1
+				});
+				return '';
+			}
+		)
+		.replace(
+			/^ch (\d+) \(counts as (?:the |a )?(?:first |1 )?(\w+)[^)]*\)[,.;]?\s*(?:turn[,.;]?)?/,
+			(_, n: string, st: string) => {
+				line.steps.push({
+					act: { stitch: 'ch', make: 1, over: 1, standsFor: read.stitch(st), chains: +n },
 					times: 1
 				});
 				return '';
@@ -400,6 +592,12 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 		.replace(/^[,.;]\s*/, '');
 
 	try {
+		if (travel) {
+			const moves = read
+				.steps(travel)
+				.map((s) => ('act' in s ? { ...s, act: { ...s.act, travel: true } } : s));
+			line.steps.unshift(...moves);
+		}
 		if (line.chain) {
 			line.start = 'chain';
 			// All in one chain is a small ring, not a row.
@@ -431,7 +629,15 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 			) ?? /^(?:start |make )?(?:a )?ring[,:]\s*(.*)$/.exec(text);
 		if (ring) {
 			line.start = 'ring';
-			line.steps.push(...overRing(read.steps(ring[1])));
+			line.steps = overRing([...line.steps, ...read.steps(ring[1].replace(IN_RING, ''))]);
+			return line;
+		}
+		if (/ in(?: the)? ring\b/.test(text)) {
+			// Everything that goes somewhere goes in the ring.
+			const rest = text.replace(IN_RING, '');
+			if (/ in /.test(rest)) throw new Unread(rest);
+			line.start = 'ring';
+			line.steps = overRing([...line.steps, ...read.steps(rest)]);
 			return line;
 		}
 		const first =
@@ -454,6 +660,8 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 	return line;
 }
 
+const IN_RING = / in(?: a| the)? ring\b/g;
+
 /** A round or row that already has its count, so nothing more of it can follow. */
 const COMPLETE =
 	/(?:\b(?:join|turn|around|across)\W*|[-–—=]\s*|[([]\s*)\d+\s*(?:sts?)?\s*[)\]]?[.,;]?$/i;
@@ -467,6 +675,13 @@ const YARN = /\b(MC|C[A-Z]|[A-Z](?=\s*=))\s*[=:–-]*\s*((?:[a-z]+[ -]){0,2}[a-z
 /** What a page says to know before starting. A list of yarns is known by its colours. */
 const ADVICE = /^(?:notes?:|gauge\b|small amount\b)/i;
 
+/** Print at the foot of every page, which can fall in the middle of a round. */
+export const FOOTER = /^\s*(?:©|\(c\) ).*$/i;
+/** A stretch made again, told in a sentence: "Repeat for the second leg, ending on Row 66." */
+const AGAIN = /^repeat\b(?!\s*\*|\s+(?:from|rnds?|rounds?|rows?)\b)/i;
+
+/** A bracket still open at the end of a line. */
+const unclosed = (s: string) => s.lastIndexOf('(') > s.lastIndexOf(')');
 /** A line without the numbers for other sizes. */
 const oneSize = (s: string) => s.replace(/(\d)\s*(?:[([{][\d\s,;|/.–-]+[)\]}]\s*)+/g, '$1 ');
 /** Ends in the middle of a list of numbers, one for each size. */
@@ -475,15 +690,17 @@ const HALF_LIST = /\d\s*[([{][\d\s,;/.–-]*$/;
 /** Puts lines that wrapped on the page back together. */
 function unwrap(text: string): string[] {
 	const rows: string[] = [];
-	for (const raw of text.split(/\r?\n/)) {
-		const s = raw.trim();
+	const all = text.split(/\r?\n/).map((s) => s.trim());
+	for (const [i, s] of all.entries()) {
+		if (FOOTER.test(s) && all.indexOf(s, i + 1) > 0) continue;
 		const last = rows.at(-1);
 		if (!s || !last) {
 			rows.push(s);
 			continue;
 		}
 		const row = HEAD.test(last);
-		const goesOn = /^(?:[a-z(]|\d+\s*(?:times|x)\b|[-–—]\s*\d)/.test(s) && !/^x?\s*$/.test(s);
+		const goesOn =
+			/^(?:[Rr]ep(?:eat)? \*|[a-z(]|\d+\s*(?:times|x)\b|[-–—]\s*\d)/.test(s) && !/^x?\s*$/.test(s);
 		const isNew =
 			HEAD.test(s) ||
 			isMarker(s) ||
@@ -495,13 +712,71 @@ function unwrap(text: string): string[] {
 				? false
 				: row
 					? goesOn ||
+						unclosed(last) ||
 						/^[([]\s*\d+[^)\]]*[)\]]\.?$/.test(s) ||
 						!(/[)\].]$/.test(last) || COMPLETE.test(last) || COMPLETE.test(oneSize(last)))
-					: goesOn && (last.length > 30 || /^[•*·]/.test(last)) && !/[.!?:]$/.test(last);
+					: (AGAIN.test(last) && /^ending (?:on|with|at|after)\b/i.test(s)) ||
+						(goesOn && (last.length > 30 || /^[•*·]/.test(last)) && !/[.!?:]$/.test(last));
 		if (joins) rows[rows.length - 1] = `${last} ${s}`;
 		else rows.push(s);
 	}
 	return rows.filter(Boolean);
+}
+
+const startsRows = (l: Line) => l.kind === 'round' || l.kind === 'row';
+
+/** Works out which rows a "Repeat for the second leg" covers, and flags it when they don't add up. */
+function repeatStretches(lines: readonly Line[], isHeading: (i: number) => boolean) {
+	const stretches: { name: string; from: number; to: number }[] = [];
+	let last: Line | undefined;
+	lines.forEach((line, i) => {
+		if (line.kind === 'note' && line.unread === undefined && AGAIN.test(line.source) && last) {
+			const words = line.source.toLowerCase();
+			const named = stretches.findLast((s) => words.includes(s.name));
+			const of = named ?? stretches.at(-1);
+			if (!of || !last.to) return;
+			const times = +(/\b(\d+) (?:more )?times\b/.exec(tidy(words))?.[1] ?? 1);
+			const long = of.to - of.from + 1;
+			const next = lines.slice(i + 1).find((l) => startsRows(l) && l.from > 0);
+			const said = /\bending (?:on|with|at|after) (?:row|rnd|round) (\d+)/.exec(words)?.[1];
+			const to = said ? +said : next && next.from > last.to + 1 ? next.from - 1 : 0;
+			if (!to) return;
+			if (to - last.to !== long * times) {
+				line.unread = line.source;
+				return;
+			}
+			Object.assign(line, {
+				kind: last.kind,
+				from: last.to + 1,
+				to,
+				again: true,
+				copies: Array.from({ length: long }, (_, k) => of.from + k)
+			});
+			last = line;
+			return;
+		}
+		if (startsRows(line)) {
+			const open = stretches.at(-1);
+			if (open && line.from > 0) {
+				open.from ||= line.from;
+				open.to = line.to;
+			}
+			last = line;
+		} else if (isHeading(i) && lines[i + 1] && startsRows(lines[i + 1]))
+			stretches.push({ name: line.source.replace(/:$/, '').toLowerCase(), from: 0, to: 0 });
+	});
+}
+
+/** Rows that go around from a magic ring and never turn are rounds, whatever the pattern calls them. */
+function spiral({ lines }: Part) {
+	const rows = lines.filter(startsRows);
+	if (rows[0]?.start !== 'ring' || rows.some((l) => l.turn)) return;
+	if (!rows.some((l) => l.kind === 'row' && /\b(?:around|join)\b/i.test(l.source))) return;
+	for (const l of rows)
+		if (l.kind === 'row') {
+			l.kind = 'round';
+			l.word = 'Row';
+		}
 }
 
 const GAUGE = /^\W*(?:gauge|tension)\b/i;
@@ -576,6 +851,13 @@ export function parsePattern(text: string, terms: Terms = 'US', choices: Choices
 			...(r.passed && { passed: r.passed })
 		};
 	});
+	const isHeading = (i: number, sewing = false) =>
+		lines[i].kind === 'note' &&
+		lines[i].unread === undefined &&
+		titled(rows[i]) &&
+		// Among the finishing steps, a short line is more likely half a sentence than a new part.
+		(!sewing || rows[i].endsWith(':') || rows[i] === rows[i].toUpperCase());
+	repeatStretches(lines, isHeading);
 	const parts: Part[] = [];
 	const notes: string[] = [];
 	const finishing: { text: string; at: number }[] = [];
@@ -587,17 +869,16 @@ export function parsePattern(text: string, terms: Terms = 'US', choices: Choices
 		if (line.yarn) line.yarn.colour = colours.get(line.yarn.code);
 		if (about.has(line.at!) || line.at === sizes?.at) return;
 		const bare = bareOf(s);
-		let heading =
-			line.kind === 'note' &&
-			line.unread === undefined &&
-			titled(s) &&
-			// Among the finishing steps, a short line is more likely half a sentence than a new part.
-			(!sewing || s.endsWith(':') || s === s.toUpperCase());
+		let heading = isHeading(i, sewing);
 		if (heading && parts.length) {
 			// Rounds that carry on counting past a stray scrap of print are still the same part.
 			const before = parts.at(-1)!.lines.findLast(numbered);
 			const after = lines.slice(i + 1).find(numbered);
-			if (before && after && after.from === before.to + 1) heading = false;
+			if (before && after && after.from === before.to + 1) {
+				heading = false;
+				// A name straight above its rows is a stretch of the same piece.
+				if (/^[A-Z]/.test(bare) && lines[i + 1] && startsRows(lines[i + 1])) line.section = true;
+			}
 		}
 		if (sewing && !heading && line.kind === 'note') {
 			if (SMALL_PRINT.test(s)) sewing = false;
@@ -610,10 +891,22 @@ export function parsePattern(text: string, terms: Terms = 'US', choices: Choices
 		if (heading) {
 			const copies = COPIES.exec(s)?.[1].toLowerCase();
 			const of = copies ? +(NUMBER_WORDS[copies] ?? copies) : 1;
-			parts.push({ name: bare, lines: [], ...(of > 1 && { copy: { at: 1, of } }) });
+			parts.push({
+				name: /^(?:pattern|instructions|directions)$/i.test(bare) ? 'Piece' : bare,
+				lines: [],
+				...(of > 1 && { copy: { at: 1, of } })
+			});
 		} else if (parts.length === 0) parts.push({ name: 'Piece', lines: [line] });
 		else parts.at(-1)!.lines.push(line);
 	});
+	for (const part of parts) {
+		if (part.lines.some((l) => l.section) && part.name !== 'Piece') {
+			// The first stretch gave the whole piece its name.
+			part.lines.unshift({ ...blank(part.name, 'note'), section: true });
+			part.name = 'Piece';
+		}
+		spiral(part);
+	}
 	const steps = finishing.filter((f) => f.text.length > 2);
 	return {
 		printed,

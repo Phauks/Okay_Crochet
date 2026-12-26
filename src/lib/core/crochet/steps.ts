@@ -10,12 +10,28 @@ export interface OneStep {
 	/** Its first stitch, counted through the part. */
 	start: number;
 	count: number;
+	word?: 'Row';
+	/** The row it's worked the same as, when a whole stretch is made again. */
+	sameAs?: { line: number; number: number };
 	/** Which one of a line that covers several, such as 2 of 4. */
 	nth: number;
 	of: number;
 	/** Lines of advice printed just before it, and after the last step. */
 	notes: number[];
 	after: number[];
+}
+
+/** The lines of advice printed before a row, which are said again when its stretch is made again. */
+export function notesBefore(part: Part, rows: readonly MadeRow[], r: number): number[] {
+	const row = rows[r];
+	const last = rows[r - 1];
+	const from = row.copyOf ?? row.line;
+	const before = row.copyOf === undefined ? last?.line : last?.copyOf;
+	const notes: number[] = [];
+	if (before !== undefined || row.copyOf === undefined)
+		for (let l = (before ?? -1) + 1; l < from; l++)
+			if (part.lines[l].kind === 'note') notes.push(l);
+	return notes;
 }
 
 export function stepsOf(part: Part, rows: readonly MadeRow[]): OneStep[] {
@@ -35,6 +51,10 @@ export function stepsOf(part: Part, rows: readonly MadeRow[]): OneStep[] {
 				rows: [r],
 				start,
 				count: row.made.length,
+				...(row.word && { word: row.word }),
+				...(row.copyOf !== undefined && {
+					sameAs: { line: row.copyOf, number: row.sameAs! }
+				}),
 				nth: 1,
 				of: 1,
 				notes: [],
@@ -46,8 +66,11 @@ export function stepsOf(part: Part, rows: readonly MadeRow[]): OneStep[] {
 		const same = steps.filter((s) => s.line === step.line);
 		step.nth = same.indexOf(step) + 1;
 		step.of = same.length;
-		const before = steps[i - 1]?.line ?? -1;
-		for (let l = before + 1; l < step.line; l++) step.notes.push(l);
+		if (step.sameAs) step.notes = notesBefore(part, rows, step.rows[0]);
+		else {
+			const before = steps[i - 1]?.line ?? -1;
+			for (let l = before + 1; l < step.line; l++) step.notes.push(l);
+		}
 	});
 	const end = steps.at(-1);
 	if (end) for (let l = end.line + 1; l < part.lines.length; l++) end.after.push(l);
@@ -62,7 +85,11 @@ export const stepAt = (steps: readonly OneStep[], stitch: number): number =>
 	);
 
 export const nameOfStep = (s: OneStep): string =>
-	s.kind === 'chain' ? 'Starting chain' : `${s.kind === 'round' ? 'Round' : 'Row'} ${s.number}`;
+	s.kind === 'chain'
+		? 'Starting chain'
+		: s.number === 0
+			? 'Magic ring'
+			: `${s.word ?? (s.kind === 'round' ? 'Round' : 'Row')} ${s.number}`;
 
 /** How far along a part is with this many stitches made, in a few words and from 0 to 1. */
 export function howFar(steps: readonly OneStep[], made: number): { status: string; full: number } {
@@ -74,7 +101,7 @@ export function howFar(steps: readonly OneStep[], made: number): { status: strin
 	const step = steps[stepAt(steps, made)];
 	const name = nameOfStep(step);
 	return {
-		status: step.kind === 'chain' ? name : `${name} of ${last.number}`,
+		status: step.kind === 'chain' || step.number === 0 ? name : `${name} of ${last.number}`,
 		full: made / total
 	};
 }

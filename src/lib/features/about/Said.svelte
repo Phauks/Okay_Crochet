@@ -11,14 +11,18 @@
 	/** Several rounds in one line name themselves. */
 	const name = $derived(
 		blocks.some((b) => 'is' in b && b.is === 'which') ||
-			(line.kind !== 'round' && line.kind !== 'row')
+			(line.kind !== 'round' && line.kind !== 'row') ||
+			line.again ||
+			!line.from
 			? ''
-			: `${line.kind === 'round' ? 'Round' : 'Row'} ${line.from}`
+			: `${line.word ?? (line.kind === 'round' ? 'Round' : 'Row')} ${line.from}`
 	);
 </script>
 
 {#if wording.is === 'short'}
 	{sayIn('short', line, rows, terms)}
+{:else if line.section}
+	<b>{line.source}</b>
 {:else}
 	{#if name}<b>{name}</b>{/if}
 	<SetOutShort {blocks} />

@@ -11,6 +11,8 @@ export interface PartFacts {
 	/** Of one copy. The starting chain isn't a row. */
 	rounds: number;
 	rows: number;
+	/** Its rounds are called rows in the pattern. */
+	word?: 'Row';
 	stitches: number;
 	yarns: string[];
 }
@@ -57,8 +59,9 @@ export function factsOf({ parts }: Pattern, worked: readonly Worked[]): Facts {
 			at,
 			name,
 			copies: part.copy?.of ?? 1,
-			rounds: rows.filter((r) => r.kind === 'round').length,
+			rounds: rows.filter((r) => r.kind === 'round' && r.number > 0).length,
 			rows: rows.filter((r) => r.kind === 'row').length,
+			...(rows.some((r) => r.word) && { word: 'Row' as const }),
 			stitches,
 			yarns: [...mine]
 		});
@@ -84,7 +87,7 @@ function count(row: MadeRow, use: (id: string) => void) {
 	if (row.start === 'ring' && !row.ring) use('magic-ring');
 	for (const m of row.made) {
 		// Chains made to get up to height aren't counted as stitches, so a number here would be wrong.
-		if (m.stitch !== 'ch') use(LESSON[m.stitch]);
+		if (m.stitch !== 'ch' && !m.chains) use(LESSON[m.stitch]);
 		if (m.kind === 'increase' && m.share?.at === 1) use('increase');
 		if (m.kind === 'decrease') use('decrease');
 	}

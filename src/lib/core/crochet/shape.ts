@@ -46,6 +46,82 @@ const unit = (a: Vec): Vec => {
 	return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+/** A chain is shorter along the row than a stitch is wide. */
+const CHAIN = 0.75;
+/** Several stitches around one chain space sit closer together. */
+const CLOSE = 0.6;
+const wide = (m: Made) => (m.stitch === 'ch' ? CHAIN : m.space ? CLOSE : WIDTH);
+
+/** Whether it's open work in the round that lies flat: chain spaces, and enough stitches to reach all the way around. */
+function isLace(rows: readonly MadeRow[]): boolean {
+	const rounds = rows.filter((r) => r.kind === 'round');
+	if (!rounds.length || rounds.length < rows.length - 1 || rounds[0].start !== 'ring') return false;
+	if (!rounds.some((r) => r.made.some((m) => m.chain))) return false;
+	const out = rounds.reduce((sum, r) => sum + tallest(r), 0);
+	const around = rounds.at(-1)!.made.reduce((sum, m) => sum + (m.travel ? 0 : wide(m)), 0);
+	return around > 0.7 * 2 * Math.PI * out;
+}
+const tallest = (r: MadeRow) =>
+	Math.max(0.4, ...r.made.filter((m) => m.kind !== 'chain').map((m) => HEIGHT[m.stitch]));
+
+/** What a stitch hangs from, where several around one chain space are shared out along it. */
+function placesOf(row: MadeRow, i: number): number[] {
+	const m = row.made[i];
+	if (row.start === 'ring') return [];
+	const into = m.into.filter((k) => k < row.below);
+	if (!m.space || !into.length) return into;
+	const beside = (j: number) => row.made[j]?.space === m.space && row.made[j].into[0] === into[0];
+	const all: number[] = [];
+	// Chains between them, as in a picot, don't end the group.
+	const near = m.space * 6;
+	for (let j = Math.max(0, i - near); j <= i + near; j++) if (beside(j)) all.push(j);
+	const start = into[0] - Math.floor((m.space - 1) / 2);
+	return [start + Math.floor(((all.indexOf(i) + 0.5) / all.length) * m.space)];
+}
+
+/**
+ * The first guess for a flat, open round: spaced out by how wide each stitch is, and turned to sit
+ * over what it's worked into.
+ */
+function laceRound(
+	row: MadeRow,
+	into: readonly number[][],
+	P: readonly Vec[],
+	reach: number
+): Vec[] {
+	let along = 0;
+	const at = row.made.map((m) => {
+		if (m.travel) return along;
+		const w = wide(m);
+		along += w;
+		return along - w / 2;
+	});
+	let x = 0;
+	let z = 0;
+	const angle = at.map((a) => (a / Math.max(along, 1)) * 2 * Math.PI);
+	const below = into.map((all) => {
+		const [px, pz] = [0, 2].map((k) => all.reduce((sum, i) => sum + P[i][k], 0) / all.length);
+		return all.length ? Math.atan2(pz, px) : undefined;
+	});
+	below.forEach((b, i) => {
+		if (b === undefined) return;
+		x += Math.cos(b - angle[i]);
+		z += Math.sin(b - angle[i]);
+	});
+	const turn = Math.atan2(z, x);
+	return row.made.map((m, i) => {
+		if (m.travel) return polar(below[i] ?? turn, reach - 0.8);
+		// Chains between stitches bow outwards a little.
+		const { at: nth, of } = m.chain ?? { at: 1, of: 1 };
+		const t = nth / (of + 1);
+		return polar(
+			angle[i] + turn,
+			reach + (m.chain ? Math.min(of * 0.12, 1.2) * 4 * t * (1 - t) : 0)
+		);
+	});
+}
+const polar = (a: number, r: number): Vec => [r * Math.cos(a), 0, r * Math.sin(a)];
+
 export function layOut(rows: readonly MadeRow[]): Shape {
 	const rowStart: number[] = [];
 	let total = 0;
@@ -57,13 +133,20 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 	const round = rows.some((r) => r.kind === 'round');
 	/** A chain joined into a loop, with every round worked on from it, which makes a tube. */
 	const hoop = round && rows[0].kind === 'chain' && rows[1]?.start === 'previous';
+	const lace = isLace(rows);
+	/** A chain joined into a small ring, with the first round worked into the middle of it. */
+	const loop = round && !hoop && rows[0].kind === 'chain' && rows[1]?.start === 'ring';
 	/** Half the length of the chain an oval grows around. */
 	const spine =
-		round && !hoop && rows[0].kind === 'chain' ? Math.max(rows[0].made.length - 2, 0) / 2 : 0;
+		round && !hoop && !loop && rows[0].kind === 'chain'
+			? Math.max(rows[0].made.length - 2, 0) / 2
+			: 0;
 	/** Lengths that each start with a chain of their own fan out from one point. */
 	const strands = round ? [] : rows.flatMap((r, i) => (r.kind === 'chain' ? [i] : []));
 	const P: Vec[] = [];
 	const parents: number[][] = [];
+	/** How far from the middle each round of lace reaches, when it's pinned out to dry. */
+	const reach: number[] = [];
 	const links: [a: number, b: number, length: number, give: number][] = [];
 
 	// The first guess: rings of the right size, or straight rows.
@@ -84,17 +167,30 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		// The chain nearest the hook is the last one made, so work into a chain also runs back along it.
 		const flip = (row.turned || row.start === 'chain') && r > 0;
 		const strand = strands.length > 1 ? strands.findLastIndex((s) => s <= r) : -1;
+		reach.push((reach.at(-1) ?? 0) + (row.kind === 'chain' ? 0.5 : tallest(row)));
+		let guess: Vec[] | undefined;
 		row.made.forEach((m, i) => {
 			const me = P.length;
 			// A turned row starts where the last one ended, so its first stitch goes into the last one made.
 			const into =
 				r === 0 || row.start === 'ring' || row.kind === 'chain'
 					? []
-					: m.into
-							.filter((k) => k < row.below)
-							.map((k) => belowStart + (flip ? row.below - 1 - k : k));
+					: lace
+						? placesOf(row, i).map((k) => belowStart + k)
+						: m.into
+								.filter((k) => k < row.below)
+								.map((k) => belowStart + (flip ? row.below - 1 - k : k));
 			parents.push(into);
-			if (strand >= 0) {
+			if (loop && r === 0) P.push(polar((i / n) * 2 * Math.PI, (n * CHAIN) / (2 * Math.PI)));
+			else if (lace) {
+				guess ??= laceRound(
+					row,
+					row.made.map((_, k) => placesOf(row, k).map((b) => belowStart + b)),
+					P,
+					reach[r]
+				);
+				P.push(guess[i]);
+			} else if (strand >= 0) {
 				const lean = (strand - (strands.length - 1) / 2) * 0.8 + Math.PI / 2;
 				const start = strands[strand];
 				const reach = (r === start ? i : rows[start].made.length - 2 - i) * WIDTH;
@@ -137,11 +233,18 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 					Math.sin(i * 1.7 + r) * 0.02
 				]);
 			}
-			if (i > 0) links.push([me - 1, me, WIDTH, 0.5]);
+			if (i > 0)
+				links.push([me - 1, me, lace || loop ? (wide(row.made[i - 1]) + wide(m)) / 2 : WIDTH, 0.5]);
 			for (const k of into) links.push([k, me, HEIGHT[m.stitch], into.length > 1 ? 0.35 : 0.5]);
 		});
-		if ((row.kind === 'round' || (hoop && r === 0)) && n > 2)
-			links.push([P.length - 1, P.length - n, WIDTH, 0.5]);
+		if ((row.kind === 'round' || ((hoop || loop) && r === 0)) && n > 2) {
+			// The round closes at its first real stitch, past any that only led there.
+			const start = Math.max(
+				0,
+				row.made.findIndex((m) => !m.travel)
+			);
+			links.push([P.length - 1, P.length - n + start, loop && r === 0 ? CHAIN : WIDTH, 0.5]);
+		}
 	});
 
 	const counts = rows.map((r) => r.made.length);
@@ -151,7 +254,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		const s = rowStart[r];
 		const n = counts[r];
 		const k = i - s;
-		return rows[r].kind === 'round' || (hoop && r === 0)
+		return rows[r].kind === 'round' || ((hoop || loop) && r === 0)
 			? [s + ((k - 1 + n) % n), s + ((k + 1) % n)]
 			: [s + Math.max(0, k - 1), s + Math.min(n - 1, k + 1)];
 	};
@@ -160,6 +263,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 	parents.forEach((ps, i) => ps.forEach((k) => (childOf[k] = i)));
 
 	const outward = (i: number): Vec => {
+		if (lace) return [0, 1, 0];
 		const [a, b] = neighbours(i, rowOf[i]);
 		const along = sub(P[b], P[a]);
 		const down = parents[i][0] ?? i;
@@ -185,6 +289,16 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 				P[b][k] -= d[k] * f;
 			}
 		}
+		// Lace is pinned out in a circle, so each round is held to its own.
+		if (lace)
+			P.forEach((p, i) => {
+				const { stitch, travel } = rows[rowOf[i]].made[i - rowStart[rowOf[i]]];
+				const l = Math.hypot(p[0], p[2]);
+				if (stitch === 'ch' || travel || stitch === 'slst' || l < 1e-6) return;
+				const to = 1 + (reach[rowOf[i]] / l - 1) * 0.5;
+				p[0] *= to;
+				p[2] *= to;
+			});
 	}
 
 	const middle: Vec = [0, 0, 0];

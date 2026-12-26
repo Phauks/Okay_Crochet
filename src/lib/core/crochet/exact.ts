@@ -13,7 +13,7 @@ export const INC = '(2 single crochets in 1 stitch)';
 export const DEC = '(2 stitches worked together into 1)';
 
 /** Every abbreviation spelled out, wherever it is in a sentence. */
-function sayWords(text: string, terms: Terms = 'US'): string {
+function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 	const words = STITCH_WORDS[terms];
 	const names = Object.keys(words)
 		.sort((a, b) => b.length - a.length)
@@ -22,13 +22,32 @@ function sayWords(text: string, terms: Terms = 'US'): string {
 	const name = (w: string): Stitch => words[w.toLowerCase()];
 	/** What an increase or a decrease is, said once in each line. */
 	const said = new Set<string>();
-	const hint = (what: string) => (said.has(what) ? '' : (said.add(what), ` ${what}`));
+	const hint = (what: string) => (!hints || said.has(what) ? '' : (said.add(what), ` ${what}`));
 
 	return (
 		text
 			.replace(/\s+/g, ' ')
 			.trim()
-			.replace(/\bslst\b/gi, 'sl st')
+			.replace(/\bslst(s?)\b/gi, 'sl st$1')
+			.replace(new RegExp(`\\b(\\d+)(?=(?:${names})s?\\b)`, 'gi'), '$1 ')
+			.replace(/ ([:,;.])(?= |$)/g, '$1')
+			.replace(/,(?: ?,)+/g, ',')
+			.replace(/\b(\d+) (st|nd|rd|th)(?= (?:ch|chain)\b)/gi, '$1$2')
+			// "ch-3" names something already made, so it isn't "chain 3".
+			.replace(/\bch-(\d+)(s?)\b/gi, 'chain-$1$2')
+			.replace(/\*\* ?- ?\*\*/g, 'from ** to **')
+			.replace(/\* ?- ?\*/g, 'from * to *')
+			// A decrease already made is one stitch, while "dc2tog" on its own is something to do.
+			.replace(
+				new RegExp(
+					`\\b((?:sk|skip|miss|next|initial|final|last|same|of|as|a|\\d+|two) (?:the )?)(${names}) ?(\\d+) ?tog(s?)\\b`,
+					'gi'
+				),
+				(all, w: string, st: string, n: string, s: string) =>
+					/^(?:in|of) /i.test(w)
+						? all
+						: `${/^as /i.test(w) ? `${w}a ` : w}${STITCH_NAMES[name(st)][0]} ${n}-together${s || (/^(?:\d+|two) /i.test(w) && !/^1 /.test(w)) ? ' stitches' : ' stitch'}`
+			)
 			// A bar of yarn colours is printed with gaps where the full stops would be.
 			.replace(/\byarn (?=[A-Z]{1,2} ?=|Small )/g, 'yarn. ')
 			.replace(
@@ -43,7 +62,7 @@ function sayWords(text: string, terms: Terms = 'US'): string {
 			.replace(/\bWS\b/g, 'wrong side')
 			.replace(
 				new RegExp(
-					`(?:\\b(\\d+) )?\\b(${names})(?: ?(\\d+) ?tog\\b|(e?s)?\\b(?: (\\d+)\\b(?! ?(?:x|times)\\b))?)`,
+					`(?:\\b(\\d+) )?\\b(${names})(?!-\\d| \\d+-together)(?: ?(\\d+) ?tog\\b|(e?s)?\\b(?: (\\d+)\\b(?! ?(?:x|times)\\b))?)`,
 					'gi'
 				),
 				(_, before: string | undefined, st: string, tog?: string, s = '', after?: string) => {
@@ -81,10 +100,18 @@ function sayWords(text: string, terms: Terms = 'US'): string {
 			.replace(/\bF\.?O\b/g, 'fasten off')
 			.replace(/\bin (?:an? )?(?:MR|MC|magic (?:ring|circle|loop))\b/gi, 'in a magic ring')
 			.replace(/\b(?:MR)\b/g, 'magic ring')
-			.replace(/\bin ring\b/gi, 'in the ring')
+			.replace(/\bin (ring|circle)\b/gi, 'in the $1')
 			// The small words that patterns leave out to save room.
+			.replace(/\b(crochets?|slip stitch(?:es)?) (?=(?:next|same)\b)/gi, '$1 in ')
+			.replace(/\b(in|into) (?=(?:\d+(?:st|nd|rd|th) chain of )?chain-\d+ space)/gi, '$1 the ')
+			.replace(/\bof (?=chain-\d+ space)/gi, 'of the ')
+			.replace(/\b(in|to) (?=(?:top|initial)\b)/gi, '$1 the ')
+			.replace(/\bof initial\b/gi, 'of the initial')
+			.replace(/\bskip (?=(?:[a-z]+ ){1,3}\d+-together stitch\b)/gi, 'skip the ')
+			.replace(/\breplacing (?=(?:final|last)\b)/gi, 'replacing the ')
+			.replace(/\bcounts as (?=(?:single|half|double|treble|slip))/gi, 'counts as a ')
 			.replace(
-				/\b(in|and|over|skip|to) (?:the )?(next|last|first) (\d+) (stitches|chains|loops)\b/gi,
+				/\b(in|and|over|skip|to) (?:the )?(next|last|first) (\d+) (stitches|chains|loops|(?:[a-z]+ ){1,2}crochets)\b/gi,
 				(all, w: string, which: string, n: string, of: string, at: number, whole: string) =>
 					/^(?:in|and)$/i.test(w) && !/(?:together|decrease)[^,;[\]]*$/.test(whole.slice(0, at))
 						? `${w} each of the ${which} ${n} ${of}`
@@ -101,17 +128,28 @@ function sayWords(text: string, terms: Terms = 'US'): string {
 }
 
 /** Advice and finishing steps in whole words. */
-export const sayNote = (text: string, terms?: Terms) => sentences(sayWords(text, terms));
+export const sayNote = (text: string, terms?: Terms) => sentences(sayWords(text, terms, false));
+
+/** A count that lists each kind of stitch, once it's in whole words. */
+const LISTED = /[,;.]? ?[([]?(\d+ [a-z][\w -]*(?:, \d+ [a-z][\w -]*)+)[)\]]\.?$/i;
 
 /** One line of the pattern in whole words. */
 export function sayLine(line: Line, terms: Terms = 'US'): string {
+	if (line.section) return line.source.replace(/:$/, '');
 	if (line.kind === 'note' || line.kind === 'chain') return sayNote(line.source, terms);
 	const several = line.to > line.from ? ' in each one' : '';
-	const said = sayWords(line.source, terms)
+	const { tally } = line;
+	// "R1 ch 3": the number runs into the first thing to do.
+	const source = line.source.replace(/^\s*R ?(\d+)(?: ?[:.)-])? +(?=\S)/i, 'Rnd $1: ');
+	const said = sayWords(source, terms)
 		.replace(/^r (\d+)/i, 'Round $1')
 		.replace(/([)\]\w]) ?[x×] ?(\d+)\b/gi, '$1 $2 times')
-		.replace(/[,;.]? ?[([](?:has )?(\d+)(?: ([a-z ]+?))?(?: total)?[)\]](?=\s*(?:\.|$))/i, count)
-		.replace(/[,;.]? ?[-–—=]+ ?(\d+)(?: ([a-z ]+?))?\.?$/i, count)
+		.replace(tally ? LISTED : /$^/, (_, all: string) => `. That makes ${all}${several}`)
+		.replace(
+			tally ? /$^/ : /[,;.]? ?[([](?:has )?(\d+)(?: ([a-z ]+?))?(?: total)?[)\]](?=\s*(?:\.|$))/i,
+			count
+		)
+		.replace(tally ? /$^/ : /[,;.]? ?[-–—=]+ ?(\d+)(?: ([a-z ]+?))?\.?$/i, count)
 		.replace(
 			/\bjoin(?= ?(?:[,;.]|$))/gi,
 			line.kind === 'round'
@@ -134,6 +172,6 @@ export function sayLine(line: Line, terms: Terms = 'US'): string {
 
 const sentences = (s: string) =>
 	upper(s)
-		.replace(/([.:!?] )([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase())
+		.replace(/([.:!?] )(?!https?:)([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase())
 		.replace(/\.\.+$/, '.')
 		.replace(/([^.!?:)])$/, '$1.');
