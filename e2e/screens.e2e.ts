@@ -41,7 +41,7 @@ for (const path of [
 test('the tabs lead everywhere, and back to what you were making', async ({ page }) => {
 	await page.goto('/add');
 	await page.getByRole('button', { name: /Toadstool/ }).click();
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	const nav = page.getByRole('navigation', { name: 'Main' });
 	await nav.getByRole('link', { name: 'Learn' }).click();
@@ -98,7 +98,7 @@ test.describe('offline', () => {
 		await context.setOffline(true);
 		await page.goto('/add');
 		await page.getByRole('button', { name: /Toadstool/ }).click();
-		await page.getByRole('button', { name: 'Start making' }).click();
+		await page.getByRole('button', { name: 'Create' }).click();
 		await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 	});
 });

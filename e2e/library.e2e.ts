@@ -66,16 +66,15 @@ test('files a pattern under a category of your own', async ({ page }) => {
 	).toHaveCount(1);
 	await expect(page.getByRole('region', { name: 'Ready to make' })).toHaveCount(0);
 	await card(page, 'Round basket').getByRole('link').click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+	await expect(page.getByLabel('Pattern name')).toHaveValue('Round basket');
 	await page.getByRole('button', { name: 'Categories' }).click();
 	await expect(page.getByRole('dialog').getByLabel('For Sam')).toBeChecked();
 });
 
 test('makes a pattern from the library', async ({ page }) => {
 	await page.goto('/library/headband');
-	await page.getByRole('button', { name: 'Make this' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
+	await expect(page).toHaveURL(/make$/);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Starting chain');
 	await expect(page.getByText('70 stitches', { exact: true })).toBeVisible();
 });
@@ -236,8 +235,10 @@ test('turns a pattern you have saved, and draws it again when its words change',
 	page
 }) => {
 	await page.goto('/library/ladybug');
-	await page.getByRole('button', { name: 'Make this' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+	await page.getByRole('button', { name: 'Create' }).click();
+	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await expect(page.getByLabel('Pattern name')).toHaveValue('Ladybug');
+	await expect(page.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();
 	await expect(piece(page)).toBeVisible({ timeout: 20_000 });
 	const first = await look(page);
 	await page.getByRole('button', { name: 'UK' }).click();
@@ -249,7 +250,7 @@ test('shows everything about a pattern before you make it', async ({ page }) => 
 	const about = page.getByRole('tabpanel');
 	const tab = (name: string) => page.getByRole('tab', { name });
 	await expect(about.getByText('1,464')).toBeVisible();
-	await tab("You'll need").click();
+	await tab('Materials').click();
 	await expect(about.getByText('3.5 mm hook')).toBeVisible();
 	await expect(about.getByText('Cream (B)')).toBeVisible();
 

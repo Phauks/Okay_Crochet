@@ -4,7 +4,7 @@ import { page } from '$app/state';
 
 export const TABS = [
 	{ id: 'overview', label: 'Overview' },
-	{ id: 'needs', label: "You'll need" },
+	{ id: 'needs', label: 'Materials' },
 	{ id: 'steps', label: 'Instructions' },
 	{ id: 'stitches', label: 'Stitches' }
 ] as const;
