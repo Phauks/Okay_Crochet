@@ -30,7 +30,8 @@
 		display: flex;
 		border-radius: 0.5rem;
 		overflow: hidden;
-		background: var(--raised);
+		/* Shows on a plain background and on a raised one. */
+		background: color-mix(in srgb, var(--line) 40%, transparent);
 	}
 	.run {
 		padding: 0.25rem 0.6rem;
