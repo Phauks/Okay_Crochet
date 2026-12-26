@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import type { Facts } from '#lib/core/crochet/facts.ts';
 	import type { Terms } from '#lib/core/crochet/parse.ts';
@@ -8,10 +9,19 @@
 
 	let {
 		facts,
+		colors,
+		chosen,
 		entry,
 		notes,
 		terms
-	}: { facts: Facts; entry?: Entry; notes: readonly string[]; terms: Terms } = $props();
+	}: {
+		colors?: Snippet;
+		chosen?: Record<string, string>;
+		facts: Facts;
+		entry?: Entry;
+		notes: readonly string[];
+		terms: Terms;
+	} = $props();
 
 	const share = (n: number) => Math.max(1, Math.round((n / facts.stitches) * 100));
 </script>
@@ -22,12 +32,13 @@
 		{#each entry.needs as need (need)}<li>{need}</li>{/each}
 	</ul>
 {/if}
+{#if colors && facts.stitches}{@render colors()}{/if}
 {#if facts.yarns.length}
-	<h2>Yarn colors</h2>
+	<h2>{colors ? 'Where each yarn goes' : 'Yarn colors'}</h2>
 	<ul class="yarns">
 		{#each facts.yarns as { code, colour, stitches, parts } (code)}
 			<li>
-				<i style:background={yarnColour(colour)} aria-hidden="true"></i>
+				<i style:background={chosen?.[code] ?? yarnColour(colour)} aria-hidden="true"></i>
 				<div>
 					<b>{colour ? `${colour.charAt(0).toUpperCase()}${colour.slice(1)} (${code})` : code}</b>
 					<p>{parts.join(', ')}</p>

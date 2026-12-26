@@ -16,6 +16,7 @@
 	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
 	import PatternPage from '../about/PatternPage.svelte';
 	import { open } from '../about/tabs.ts';
+	import YarnColors from '../colors/YarnColors.svelte';
 	import TermsNote from '../terms/TermsNote.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
@@ -189,6 +190,7 @@
 			{/if}
 		</li>
 	{/snippet}
+	{#snippet colors()}<YarnColors {saved} {read} />{/snippet}
 	{#snippet after()}
 		<p class="lead">
 			{wrong

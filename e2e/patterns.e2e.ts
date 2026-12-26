@@ -152,7 +152,8 @@ test('switches between plain English and abbreviations, and remembers', async ({
 	await page.reload();
 	await expect(said).toContainText('6 sc in MR (6)');
 	await page.getByRole('button', { name: 'Plain English' }).click();
-	await expect(said).toContainText('6 single crochets in a magic ring. That makes 6 stitches.');
+	await expect(said.getByRole('listitem')).toHaveText('6 single crochets in a magic ring');
+	await expect(said).toContainText('That makes 6 stitches');
 });
 
 const PAGE = `<html><head><title>Acorn Pattern - Yarn Blog</title></head><body><nav>Row 1 of links</nav>

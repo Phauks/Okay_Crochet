@@ -13,6 +13,7 @@
 	} from 'three';
 	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import type { Shape } from '#lib/core/crochet/shape.ts';
+	import { PLAIN_YARN } from '#lib/core/crochet/yarn.ts';
 	import { poseOf, stitchShape } from './stitch.ts';
 
 	let {
@@ -20,12 +21,13 @@
 		made,
 		follow,
 		marks,
-		yarn: yarnHex,
+		colors,
 		lower = 0,
 		takeOver
 	}: {
 		shape: Shape;
-		yarn: string;
+		/** The yarn each row is made in. Without any, it's all one plain yarn. */
+		colors?: readonly string[];
 		made: number;
 		follow: boolean;
 		marks: boolean;
@@ -35,13 +37,19 @@
 	} = $props();
 
 	const { renderer, size, invalidate } = useThrelte();
-	// svelte-ignore state_referenced_locally
-	const YARN = new Color(yarnHex);
-	/** The row being worked is a little lighter, or darker where the yarn is already pale. */
-	const pale = YARN.getHSL({ h: 0, s: 0, l: 0 }).l > 0.7;
-	const ROW = YARN.clone().offsetHSL(0, 0, pale ? -0.1 : 0.1);
-	const blue = YARN.b > YARN.r * 1.5 && YARN.b > YARN.g;
-	const NEXT = new Color(blue ? '#ffd23e' : '#1f3fd6');
+	function inksOf(hex: string) {
+		const yarn = new Color(hex);
+		const pale = yarn.getHSL({ h: 0, s: 0, l: 0 }).l > 0.7;
+		const blue = yarn.b > yarn.r * 1.5 && yarn.b > yarn.g;
+		return {
+			yarn,
+			/** The row being worked is a little lighter, or darker where the yarn is already pale. */
+			row: yarn.clone().offsetHSL(0, 0, pale ? -0.1 : 0.1),
+			next: new Color(blue ? '#ffd23e' : '#1f3fd6')
+		};
+	}
+	const inks = $derived(new Map([PLAIN_YARN, ...(colors ?? [])].map((hex) => [hex, inksOf(hex)])));
+	const inkOf = (row: number) => inks.get(colors?.[row] ?? PLAIN_YARN)!;
 	const MORE = new Color('#ffb400');
 	const FEWER = new Color('#7a2bd1');
 
@@ -88,6 +96,7 @@
 		const row = stitches[Math.min(made, stitches.length - 1)].row;
 		for (let i = 0; i < made; i++) {
 			const m = stitches[i].made;
+			const ink = inkOf(stitches[i].row);
 			mesh.setMatrixAt(i, poses[i]);
 			mesh.setColorAt(
 				i,
@@ -96,8 +105,8 @@
 					: marks && m.kind === 'decrease'
 						? FEWER
 						: stitches[i].row === row && made < stitches.length
-							? ROW
-							: YARN
+							? ink.row
+							: ink.yarn
 			);
 		}
 		// What the next stitch goes into is marked, so there's no counting along the row.
@@ -105,7 +114,7 @@
 		if (next && next.row > 0) {
 			const start = shape.rowStart[next.row - 1];
 			for (let i = start; i < shape.rowStart[next.row]; i++)
-				if (goesInto(made, i)) mesh.setColorAt(i, NEXT);
+				if (goesInto(made, i)) mesh.setColorAt(i, inkOf(next.row - 1).next);
 		}
 		mesh.instanceMatrix.needsUpdate = true;
 		if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

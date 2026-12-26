@@ -12,6 +12,7 @@ export interface Turning {
 	/** One part on its own, or the whole piece. */
 	show: (part: number | undefined) => void;
 	reset: () => void;
+	paint: (colors: Words['colors']) => void;
 	stop: () => void;
 }
 
@@ -29,6 +30,7 @@ export function turnFinished(
 	let built: Built | undefined;
 	/** Each piece is only built once, so going back and forth between parts is quick. */
 	const pieces = new Map<number | undefined, Built | undefined>();
+	let { colors } = words;
 	let away = 1;
 	let sized = false;
 
@@ -43,7 +45,7 @@ export function turnFinished(
 		tell.drawn(camera.position.distanceTo(controls.position0) > away * 0.001);
 	};
 	const show = (only: number | undefined) => {
-		if (!pieces.has(only)) pieces.set(only, buildFinished(words, finished, only));
+		if (!pieces.has(only)) pieces.set(only, buildFinished({ ...words, colors }, finished, only));
 		const next = pieces.get(only);
 		if (!next || next === built) return;
 		built = next;
@@ -98,6 +100,11 @@ export function turnFinished(
 	return {
 		show,
 		reset: () => controls.reset(),
+		paint(now) {
+			colors = now;
+			for (const piece of pieces.values()) piece?.paint(colors);
+			draw();
+		},
 		stop() {
 			size.disconnect();
 			canvas.removeEventListener('keydown', press);

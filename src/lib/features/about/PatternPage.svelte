@@ -23,6 +23,7 @@
 		photo,
 		first = 'overview',
 		top,
+		colors,
 		after,
 		foot,
 		...shown
@@ -36,6 +37,8 @@
 		/** The tab that's open until another is chosen. */
 		first?: Tab;
 		top: Snippet;
+		/** Choosing the yarn's colors, among the materials. */
+		colors?: Snippet;
 		/** What comes after whichever tab is open. */
 		after?: Snippet;
 		foot: Snippet;
@@ -86,7 +89,14 @@
 			{#if tab === 'overview'}
 				<Overview {facts} {entry} {finishing} />
 			{:else if tab === 'needs'}
-				<Needs {facts} {entry} notes={read.pattern.notes} terms={words.terms} />
+				<Needs
+					{facts}
+					{entry}
+					{colors}
+					chosen={saved?.colors?.yarns}
+					notes={read.pattern.notes}
+					terms={words.terms}
+				/>
 			{:else if tab === 'steps'}
 				<Steps {read} {facts} {on} terms={words.terms} {...shown} />
 			{:else}
