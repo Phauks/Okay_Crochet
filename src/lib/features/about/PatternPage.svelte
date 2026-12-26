@@ -87,7 +87,7 @@
 		<Tabs on={tab} />
 		<div class="panel" id="about" role="tabpanel" aria-labelledby="tab-{tab}">
 			{#if tab === 'overview'}
-				<Overview {facts} {entry} {finishing} />
+				<Overview {facts} {read} {entry} />
 			{:else if tab === 'needs'}
 				<Needs {facts} {entry} {colors} chosen={saved?.colors?.yarns} {read} terms={words.terms} />
 			{:else if tab === 'steps'}

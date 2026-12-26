@@ -749,7 +749,6 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: 0.5rem max(0.75rem, 2vw) 2rem;
-		scrollbar-width: thin;
 	}
 	section > :global(*) {
 		max-width: 46rem;

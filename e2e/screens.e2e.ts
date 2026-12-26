@@ -164,3 +164,53 @@ test('says how much yarn to get, for the hook chosen', async ({ page }) => {
 	await hook.selectOption('6');
 	await expect(total).not.toHaveText(before!);
 });
+
+test('the sidebar folds down to icons, stays usable, and stays folded', async ({ page }, {
+	project
+}) => {
+	await page.goto('/learn');
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	const fold = nav.getByRole('button', { name: 'Sidebar labels' });
+	if (project.name !== 'laptop') return expect(fold).toBeHidden();
+	const wide = (await nav.boundingBox())!.width;
+	await fold.click();
+	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	expect((await nav.boundingBox())!.width).toBeLessThan(wide / 2);
+	await page.reload();
+	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	await nav.getByRole('link', { name: 'Add', exact: true }).click();
+	await expect(page).toHaveURL(/add$/);
+	const main = (await page.getByRole('heading', { level: 1 }).boundingBox())!.x;
+	expect(main).toBeGreaterThanOrEqual((await nav.boundingBox())!.width);
+	await fold.click();
+	expect((await nav.boundingBox())!.width).toBe(wide);
+});
+
+test('a how-to shows one stitch being made first, a step at a time', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/learn/single-crochet');
+	const one = page.getByRole('button', { name: 'One stitch' });
+	await expect(one).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByText('Step 1 of 3')).toBeVisible();
+	await page.getByRole('button', { name: 'Next step' }).click();
+	await page.getByRole('button', { name: 'Next step' }).click();
+	await expect(page.getByText('Step 3 of 3')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Next step' })).toBeDisabled();
+	await page.getByRole('button', { name: 'Step back' }).click();
+	await expect(page.getByText('Step 2 of 3')).toBeVisible();
+	await page.getByRole('button', { name: 'Whole piece' }).click();
+	await expect(page.getByText('Step 2 of 3')).toBeHidden();
+	await page.goto('/learn/lemon-peel');
+	await expect(page.getByRole('button', { name: 'Watch it again' })).toBeVisible();
+	await expect(one).toBeHidden();
+});
+
+test('one stitch plays through by itself, once', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.goto('/learn/slip-stitch');
+	await expect(page.getByText('Step 3 of 3')).toBeVisible({ timeout: 20_000 });
+	const again = page.getByRole('button', { name: 'Watch it again' });
+	await expect(again).toBeEnabled({ timeout: 10_000 });
+	await again.click();
+	await expect(page.getByText('Step 1 of 3')).toBeVisible();
+});
