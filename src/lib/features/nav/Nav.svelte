@@ -10,7 +10,10 @@
 		{
 			href: '/',
 			label: 'Patterns',
-			on: at === '/' || (at.startsWith('/pattern/') && !at.endsWith('/make')),
+			on:
+				at === '/' ||
+				at.startsWith('/library/') ||
+				(at.startsWith('/pattern/') && !at.endsWith('/make')),
 			icon: 'M4 5h7v14H4zM13 5h7v14h-7z'
 		},
 		{

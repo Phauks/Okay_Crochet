@@ -6,6 +6,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 
 - **No AI, and nothing to pay.** Photos are read on the device by Tesseract, PDFs by pdf.js. Nothing is uploaded.
 - **Patterns are saved on the device**, in IndexedDB, with corrections and your place. "Save a copy of everything" makes a file to keep or move.
+- **A library to search**, with favorites and categories of your own. Its patterns were written for this app, and links lead to free ones on other sites. Every pattern shows its finished piece, drawn from its own stitches.
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
 - **Plain English or abbreviations**, switched anywhere. Both are worked out from the same data.
@@ -22,6 +23,7 @@ src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
     english.ts           data to plain English
     shape.ts             where every stitch sits in 3D
     yarn.ts              the colour to draw a yarn, from the pattern's words for it
+    catalogue/           the patterns that come with the app, and links to free ones elsewhere
     lessons.ts           how to make each stitch and simple fabric, with a practice piece
 src/lib/features/        the screens
 src/routes/              their addresses
@@ -33,4 +35,6 @@ worker/                  answers addresses that aren't a file
 
 `npm install`, then `npm run dev`. `npm run verify` runs the type check, lint and unit tests. `npm run build` and then `npm run e2e` runs the browser tests against the build.
 
-The sample and practice patterns were written for this project. No code comes from CrochetPARADE or other GPL projects.
+`npm run pictures` draws the finished pieces in `static/finished` again, after a change to a pattern in `catalogue/own.ts` or to how stitches are drawn. Add ids to draw only those.
+
+The library, sample and practice patterns were written for this project. No code comes from CrochetPARADE or other GPL projects.

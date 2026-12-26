@@ -20,6 +20,14 @@ describe('a saved pattern', () => {
 		{ ...one, craft: 'origami' },
 		{ ...one, text: 4 }
 	])('turns down what it cannot read', (json) => expect(readSaved(json)).toBeUndefined());
+	it('keeps its categories and favorite, and drops what is not one', () => {
+		const kept = { ...one, favorite: true, groups: ['Toys', 'For Sam'], from: 'bear' };
+		expect(readSaved(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+		expect(readSaved({ ...one, favorite: 'yes', groups: [' Toys ', 'Toys', '', 4] })).toEqual({
+			...one,
+			groups: ['Toys']
+		});
+	});
 	it('survives a damaged place', () => {
 		expect(readSaved({ ...one, part: -1, places: [3, 'x', null] })).toMatchObject({
 			part: 0,

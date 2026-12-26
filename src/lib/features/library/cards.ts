@@ -1,0 +1,77 @@
+/** What the patterns screen shows and searches: saved patterns, and the app's own list. */
+import { CATALOGUE, entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+import { LESSONS } from '#lib/core/crochet/lessons.ts';
+import { lessonsFor } from '#lib/core/crochet/stitches-in.ts';
+import type { Entry } from '#lib/core/library/entry.ts';
+import type { SavedPattern } from '#lib/core/library/saved.ts';
+import type { Findable } from '#lib/core/library/search.ts';
+import { progress, readPattern } from './read-pattern.ts';
+
+export interface Card extends Findable {
+	key: string;
+	saved?: SavedPattern;
+	entry?: Entry;
+	href: string;
+	/** A line under the name. */
+	note: string;
+	/** How much is made, from 0 to 1, once it's started. */
+	share: number;
+}
+
+export const lessonsOf = (text: string, terms: SavedPattern['terms']) =>
+	lessonsFor(text, terms).flatMap((id) => LESSONS.find((l) => l.id === id) ?? []);
+
+const stitchWords = (text: string | undefined, terms: SavedPattern['terms']) =>
+	text ? lessonsOf(text, terms).map((l) => `${l.name} ${l.short?.us ?? ''}`) : [];
+
+const aboutEntry = (e: Entry) =>
+	[e.what, e.words, e.level, e.link?.by, ...(e.needs ?? []), ...stitchWords(e.text, e.terms)].join(
+		' '
+	);
+
+let offered: Card[] | undefined;
+/** The app's own list, worked out the first time it's asked for. */
+export const offeredCards = (): Card[] =>
+	(offered ??= CATALOGUE.map((entry) => ({
+		key: entry.id,
+		entry,
+		name: entry.name,
+		groups: entry.groups,
+		about: aboutEntry(entry),
+		href: `/library/${entry.id}`,
+		note: entry.link ? `By ${entry.link.by}` : entry.what,
+		share: 0
+	})));
+
+export function savedCard(saved: SavedPattern): Card {
+	const entry = entryOf(saved.from);
+	const base = { key: saved.id, saved, entry, name: saved.name, groups: saved.groups ?? [] };
+	if (!saved.text && entry)
+		return {
+			...base,
+			about: aboutEntry(entry),
+			href: `/library/${entry.id}`,
+			note: `By ${entry.link?.by}`,
+			share: 0
+		};
+	const { made, of } = progress(saved, readPattern(saved));
+	return {
+		...base,
+		about: [
+			entry ? aboutEntry(entry) : stitchWords(saved.text, saved.terms).join(' '),
+			saved.text
+		].join(' '),
+		href: made > 0 && made < of ? `/pattern/${saved.id}/make` : `/pattern/${saved.id}`,
+		note: where(made, of),
+		share: of ? made / of : 0
+	};
+}
+
+const where = (made: number, of: number) =>
+	of === 0
+		? 'Needs a look'
+		: made === 0
+			? 'Not started'
+			: made >= of
+				? 'Finished'
+				: `${Math.min(99, Math.max(1, Math.round((made / of) * 100)))}% made`;

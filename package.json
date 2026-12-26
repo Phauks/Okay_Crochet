@@ -19,6 +19,7 @@
 		"lint": "eslint . && prettier --check .",
 		"format": "prettier --write .",
 		"test": "vitest run",
+		"pictures": "node scripts/pictures.js",
 		"e2e": "playwright test",
 		"verify": "npm run check && npm run lint && npm test"
 	},

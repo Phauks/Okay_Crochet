@@ -16,6 +16,8 @@
 		type Spot
 	} from '../library/read-pattern.ts';
 	import { fileName, saveFile } from '../library/save-file.ts';
+	import Categories from '../library/Categories.svelte';
+	import Heart from '../library/Heart.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
@@ -109,6 +111,7 @@
 		);
 
 	let rewriting = $state(false);
+	let sorting = $state(false);
 	let asking = $state<HTMLDialogElement>();
 	async function remove() {
 		asking?.close();
@@ -148,6 +151,10 @@
 			onchange={(e) =>
 				library.change(saved.id, { name: e.currentTarget.value.trim() || saved.name })}
 		/>
+		<div class="row">
+			<Heart {saved} words />
+			<button onclick={() => (sorting = true)}>Categories</button>
+		</div>
 		<h1>
 			{wrong
 				? wrong === 1
@@ -245,6 +252,7 @@
 	</div>
 </main>
 
+{#if sorting}<Categories {saved} close={() => (sorting = false)} />{/if}
 {#if rewriting}<EditWords {saved} close={() => (rewriting = false)} />{/if}
 
 <dialog bind:this={asking} aria-labelledby="ask">
@@ -357,6 +365,9 @@
 		margin-top: 1rem;
 		opacity: 1;
 		min-height: 2.75rem;
+	}
+	.name + .row {
+		margin-top: 0.75rem;
 	}
 	.keep {
 		margin: 1.5rem 0 0.5rem;

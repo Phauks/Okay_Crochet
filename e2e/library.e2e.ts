@@ -1,0 +1,106 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const card = (page: Page, name: string | RegExp) =>
+	page.getByRole('listitem').filter({ hasText: name });
+
+test('finds a pattern and shows the finished piece', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Search patterns').fill('teddy');
+	await expect(page.getByRole('status').first()).toHaveText('1 pattern');
+	const picture = page.getByAltText('Sitting bear, finished');
+	await expect(picture).toBeVisible();
+	await expect
+		.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth))
+		.toBeGreaterThan(100);
+	await page.getByLabel('Search patterns').fill('half double');
+	await expect(card(page, 'Simple beanie')).toBeVisible();
+	await page.getByLabel('Search patterns').fill('spaceship');
+	await expect(page.getByRole('heading', { name: 'Nothing here matches that' })).toBeVisible();
+	await page.getByRole('button', { name: 'Show every pattern' }).click();
+	await expect(card(page, 'Simple beanie')).toBeVisible();
+});
+
+test('every pattern on offer has a picture that loads, or says where its photo is', async ({
+	page,
+	request
+}) => {
+	await page.goto('/');
+	const ready = page.getByRole('region', { name: 'Ready to make' });
+	const made = await ready
+		.getByRole('img')
+		.evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));
+	expect(made).toHaveLength(await ready.getByRole('listitem').count());
+	for (const src of made)
+		expect((await request.get(src)).headers()['content-type']).toBe('image/webp');
+	const links = page.getByRole('region', { name: 'Free on other sites' });
+	await expect(links.getByText(/^Photo at/)).toHaveCount(await links.getByRole('listitem').count());
+});
+
+test('a heart saves it without moving it, and it lasts', async ({ page }) => {
+	await page.goto('/');
+	const heart = page.getByRole('button', { name: 'Favorite Ladybug' });
+	await heart.scrollIntoViewIfNeeded();
+	const before = await heart.boundingBox();
+	await heart.click();
+	await expect(heart).toHaveAttribute('aria-pressed', 'true');
+	expect(await heart.boundingBox()).toEqual(before);
+	await page.getByRole('button', { name: 'Favorites', exact: true }).click();
+	await expect(page.getByRole('listitem')).toHaveCount(1);
+	await page.reload();
+	await expect(
+		page.getByRole('region', { name: 'Saved on this device' }).getByText('Ladybug', { exact: true })
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Favorite Ladybug' })).toHaveCount(1);
+});
+
+test('files a pattern under a category of your own', async ({ page }) => {
+	await page.goto('/library/basket');
+	await page.getByRole('button', { name: 'Categories' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByLabel('Home')).toBeChecked();
+	await dialog.getByLabel('New category').fill('For Sam');
+	await dialog.getByRole('button', { name: 'Add it' }).click();
+	await expect(dialog.getByLabel('For Sam')).toBeChecked();
+	await dialog.getByRole('button', { name: 'Done' }).click();
+	await page.getByRole('link', { name: 'All patterns' }).click();
+	await page.getByLabel('Category').selectOption('For Sam');
+	await expect(page.getByRole('listitem')).toHaveCount(1);
+	await card(page, 'Round basket').getByRole('link').click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+	await page.getByRole('button', { name: 'Categories' }).click();
+	await expect(page.getByRole('dialog').getByLabel('For Sam')).toBeChecked();
+});
+
+test('makes a pattern from the library', async ({ page }) => {
+	await page.goto('/library/headband');
+	await page.getByRole('button', { name: 'Make this' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await expect(page.getByText('Stitch 1 of 70')).toBeVisible();
+});
+
+test('saves a link to another site, and hands it to the reader', async ({ page }) => {
+	await page.goto('/library/link-xo-blanket');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+	await page.getByRole('link', { name: 'Read it in this app' }).click();
+	await expect(page.getByLabel('Web address of the pattern')).toHaveValue(/tlycblog\.com/);
+	await page.goto('/');
+	const mine = page.getByRole('region', { name: 'Saved on this device' });
+	await mine.getByRole('link', { name: /XO blanket/ }).click();
+	await page.getByRole('button', { name: 'Saved', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+});
+
+test('draws the finished piece of a pattern you add', async ({ page }) => {
+	await page.goto('/add');
+	await page
+		.getByLabel('Pattern text')
+		.fill(
+			'Blue pebble\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: sc in each st around (12)'
+		);
+	await page.getByRole('button', { name: 'Read it' }).click();
+	await expect(page).toHaveURL(/pattern/);
+	await page.goto('/');
+	await expect(page.getByAltText('Blue pebble, finished')).toBeVisible({ timeout: 20_000 });
+});

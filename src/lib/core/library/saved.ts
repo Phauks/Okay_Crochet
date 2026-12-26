@@ -25,7 +25,16 @@ export interface SavedPattern {
 	places: number[];
 	created: number;
 	opened: number;
+	favorite?: boolean;
+	/** The categories it's kept under, in the person's own words or the app's. */
+	groups?: string[];
+	/** Which of the app's own list it was saved from. */
+	from?: string;
 }
+
+/** A category as typed, tidied, or an empty string. */
+export const groupName = (typed: unknown): string =>
+	typeof typed === 'string' ? typed.replace(/\s+/g, ' ').trim().slice(0, 30) : '';
 
 export function newSaved(
 	from: Pick<SavedPattern, 'text' | 'terms'> & Partial<SavedPattern>,
@@ -82,6 +91,11 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 		part: count(p.part) ? Math.floor(p.part) : 0,
 		places: Array.isArray(p.places) ? p.places.map((n) => (count(n) ? Math.floor(n) : 0)) : [],
 		created: count(p.created) ? p.created : 0,
-		opened: count(p.opened) ? p.opened : 0
+		opened: count(p.opened) ? p.opened : 0,
+		...(p.favorite === true && { favorite: true }),
+		...(Array.isArray(p.groups) && {
+			groups: [...new Set(p.groups.map(groupName).filter(Boolean))]
+		}),
+		...(typeof p.from === 'string' && p.from && { from: p.from })
 	};
 }

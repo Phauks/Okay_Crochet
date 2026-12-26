@@ -19,6 +19,9 @@ for (const path of [
 	'/learn/ball',
 	'/learn/ball/practise',
 	'/pattern/none',
+	'/library/bear',
+	'/library/link-xo-blanket',
+	'/library/none',
 	'/learn/none'
 ])
 	test(`${path} fits, has a way back and no errors`, async ({ page }) => {
@@ -48,7 +51,9 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 	await expect(page.getByText('Stitch 2 of 6')).toBeVisible();
 	await expect(nav.getByRole('link', { name: 'Making' })).toHaveAttribute('aria-current', 'page');
 	await nav.getByRole('link', { name: 'Patterns' }).click();
-	await expect(page.getByRole('link', { name: /Toadstool|Cap/ })).toBeVisible();
+	await expect(
+		page.getByRole('region', { name: 'Saved on this device' }).getByRole('link')
+	).toHaveCount(1);
 });
 
 test('offers to install, and takes a link shared to the app', async ({ page }) => {

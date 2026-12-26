@@ -55,8 +55,11 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 	}
 	if (total === 0) return { stitches: [], rowStart, radius: 1, into: [], round: true };
 	const round = rows.some((r) => r.kind === 'round');
+	/** A chain joined into a loop, with every round worked on from it, which makes a tube. */
+	const hoop = round && rows[0].kind === 'chain' && rows[1]?.start === 'previous';
 	/** Half the length of the chain an oval grows around. */
-	const spine = round && rows[0].kind === 'chain' ? Math.max(rows[0].made.length - 2, 0) / 2 : 0;
+	const spine =
+		round && !hoop && rows[0].kind === 'chain' ? Math.max(rows[0].made.length - 2, 0) / 2 : 0;
 	/** Lengths that each start with a chain of their own fan out from one point. */
 	const strands = round ? [] : rows.flatMap((r, i) => (r.kind === 'chain' ? [i] : []));
 	const P: Vec[] = [];
@@ -76,7 +79,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 					? 0
 					: Math.sqrt(Math.max(tall ** 2 - (next - radius) ** 2, 0.02));
 		else y += r === 0 ? 0 : tall;
-		if (row.kind !== 'chain') radius = next;
+		if (row.kind !== 'chain' || hoop) radius = next;
 		const belowStart = rowStart[r - 1];
 		// The chain nearest the hook is the last one made, so work into a chain also runs back along it.
 		const flip = (row.turned || row.start === 'chain') && r > 0;
@@ -101,7 +104,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 					reach * Math.sin(lean) + beside * Math.cos(lean),
 					0
 				]);
-			} else if (round && row.kind === 'chain') P.push([((n - 1) / 2 - i) * WIDTH, y, 0]);
+			} else if (round && !hoop && row.kind === 'chain') P.push([((n - 1) / 2 - i) * WIDTH, y, 0]);
 			else if (spine && row.start === 'chain') {
 				// Down one side of the chain, round its end, and back along the other.
 				const a = Math.PI + ((i + 0.5) / n) * 2 * Math.PI;
@@ -137,7 +140,8 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 			if (i > 0) links.push([me - 1, me, WIDTH, 0.5]);
 			for (const k of into) links.push([k, me, HEIGHT[m.stitch], into.length > 1 ? 0.35 : 0.5]);
 		});
-		if (row.kind === 'round' && n > 2) links.push([P.length - 1, P.length - n, WIDTH, 0.5]);
+		if ((row.kind === 'round' || (hoop && r === 0)) && n > 2)
+			links.push([P.length - 1, P.length - n, WIDTH, 0.5]);
 	});
 
 	const counts = rows.map((r) => r.made.length);
@@ -147,7 +151,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		const s = rowStart[r];
 		const n = counts[r];
 		const k = i - s;
-		return rows[r].kind === 'round'
+		return rows[r].kind === 'round' || (hoop && r === 0)
 			? [s + ((k - 1 + n) % n), s + ((k + 1) % n)]
 			: [s + Math.max(0, k - 1), s + Math.min(n - 1, k + 1)];
 	};
