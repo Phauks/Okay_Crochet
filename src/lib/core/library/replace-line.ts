@@ -1,3 +1,6 @@
+/** Between two words of a line, which may run over the foot of a page. */
+const GAP = '(?:\\s*\\n[ \\t]*(?:©|\\([cC]\\) )[^\\n]*\\n\\s*|\\s+)';
+
 /**
  * Changes one line of a text. `lines` are all its lines in order as they were read, where one
  * that wrapped on the page is joined with spaces. Going through them in order finds the right one
@@ -12,7 +15,7 @@ export function replaceLine(
 	let from = 0;
 	for (const [i, line] of lines.entries()) {
 		const words = line.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-		const whole = new RegExp(`(?<=^[\\s•*·°-]*)${words.join('\\s+')}(?=[ \\t\\r]*$)`, 'gm');
+		const whole = new RegExp(`(?<=^[\\s•*·°-]*)${words.join(GAP)}(?=[ \\t\\r]*$)`, 'gm');
 		whole.lastIndex = from;
 		let found = whole.exec(text);
 		if (!found && i === index) {

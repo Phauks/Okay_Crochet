@@ -7,6 +7,13 @@ import type { Choice, Sizes } from './sizes.ts';
 
 export type Stitch = 'ch' | 'slst' | 'sc' | 'hdc' | 'dc' | 'tr';
 
+/** What a stitch is worked into, when the pattern names it. Without this it's the next stitch, whatever it is. */
+export type Into =
+	/** `together` is for one made of several, such as "dc2tog". */
+	| { stitch: Stitch; together?: boolean }
+	/** Around a chain space, of so many chains when it says, or into one chain of it, counted from 1. */
+	| { space: number | 'any'; chain?: number };
+
 /** One thing the hook does. `over` is how many stitches below it uses up; `make` is how many it leaves. */
 export interface Action {
 	stitch: Stitch | 'skip';
@@ -16,12 +23,30 @@ export interface Action {
 	same?: boolean;
 	/** A starting chain that stands in for a stitch ("ch 3, counts as first dc"). */
 	standsFor?: Stitch;
+	/** How many chains that is. */
+	chains?: number;
+	into?: Into;
+	/** Skips every one of these in a row, as in "sk scs and slsts". */
+	run?: Stitch[];
+	/** Only moves along to where the round starts, so it isn't one of its stitches. */
+	travel?: boolean;
 }
 
 export type Step =
 	| { act: Action; times: number | 'each' }
 	/** `to-end` repeats until `leave` stitches are left below. */
-	| { group: Step[]; times: number | 'to-end'; leave?: number };
+	| {
+			group: Step[];
+			times: number | 'to-end';
+			leave?: number;
+			/** Printed as "5 more times", so `times` is one more than that. */
+			more?: boolean;
+	  };
+
+/** One entry of a count such as "(12 dcs, 6 ch-1 spaces)". */
+export type Counted = { count: number } & (
+	{ stitch: Stitch; together?: boolean } | { space: number }
+);
 
 export type Start = 'ring' | 'chain' | 'previous';
 
@@ -43,6 +68,8 @@ export interface Line {
 	/** Rounds or rows before this that are only for other sizes or options. */
 	passed?: number[];
 	kind: 'round' | 'row' | 'chain' | 'note';
+	/** What the pattern calls its rounds, when that's "Row". */
+	word?: 'Row';
 	from: number;
 	to: number;
 	start: Start;
@@ -61,14 +88,22 @@ export interface Line {
 	skipFirst: number;
 	/** The stitch count the designer printed, when there is one. */
 	stated?: number;
+	/** The count, when it lists each kind of stitch. */
+	tally?: Counted[];
 	/** The printed count was there but too faint to read. */
 	faint?: boolean;
 	turn: boolean;
 	join: boolean;
+	/** The last stitch of all is left out, because the join takes its place. */
+	joinsLast?: boolean;
 	/** Turning chain that doesn't count as a stitch. */
 	turningChain: number;
 	/** Repeat these earlier rows in order. */
 	copies?: number[];
+	/** Not numbered itself: "Repeat for the second leg, ending on Row 66". */
+	again?: boolean;
+	/** The name of a stretch of one piece, such as "Legs". */
+	section?: boolean;
 	/** Extra sentences such as "Fasten off". */
 	notes: string[];
 	/** Words that couldn't be read as crochet. */
@@ -116,6 +151,16 @@ export interface Made {
 	repeat?: { at: number; of: number };
 	/** Which stitch of its increase this is, such as 1 of 2. */
 	share?: { at: number; of: number };
+	/** Which chain of its length this is. */
+	chain?: { at: number; of: number };
+	/** Worked around a chain space of this many chains. `into` is then the middle one. */
+	space?: number;
+	/** In the same place as the stitch before it. */
+	same?: boolean;
+	/** How many chains stand in for it, at the start of a round. */
+	chains?: number;
+	/** A slip stitch that only moves along to where the round starts. */
+	travel?: boolean;
 }
 
 export interface MadeRow {
@@ -125,6 +170,11 @@ export interface MadeRow {
 	number: number;
 	line: number;
 	kind: 'round' | 'row' | 'chain';
+	word?: 'Row';
+	/** The line it repeats, when it's worked from another one. */
+	copyOf?: number;
+	/** And the number of the row there. */
+	sameAs?: number;
 	start: Start;
 	turned: boolean;
 	made: Made[];

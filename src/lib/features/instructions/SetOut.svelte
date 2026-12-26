@@ -17,14 +17,21 @@
 	<ul>
 		{#each list as todo, i (i)}
 			<li>
-				<span class="drawing">
-					{#if todo.drawing}<StitchDrawing drawing={todo.drawing} />{/if}
-				</span>
-				<span>
-					{@render say(todo.words)}
-					{#if todo.means}<small>{todo.means}</small>{/if}
-					{#if todo.aside}<small>{todo.aside}</small>{/if}
-				</span>
+				{#if !todo.inside}<span class="drawing">
+						{#if todo.drawing}<StitchDrawing drawing={todo.drawing} />{/if}
+					</span>{/if}
+				{#if todo.inside}
+					<div class="again">
+						{@render things(todo.inside)}
+						<p><b>{todo.words}</b></p>
+					</div>
+				{:else}
+					<span>
+						{@render say(todo.words)}
+						{#if todo.means}<small>{todo.means}</small>{/if}
+						{#if todo.aside}<small>{todo.aside}</small>{/if}
+					</span>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -67,6 +74,21 @@
 		display: grid;
 		grid-template-columns: 3.4rem minmax(0, 1fr);
 		gap: 0.6rem;
+	}
+	/* A repeat inside a repeat, across the whole width so its words have room. */
+	.again {
+		grid-column: 1 / -1;
+		border: 2px solid var(--ink);
+		border-radius: 0.6rem;
+		overflow: hidden;
+	}
+	.repeat .again ul {
+		padding: 0.4rem 0.4rem 0.4rem 0;
+	}
+	.again p {
+		padding: 0.2rem 0.6rem;
+		text-align: center;
+		background: var(--raised);
 	}
 	.drawing {
 		display: flex;

@@ -3,7 +3,8 @@
  * whole words can be read short too. What this writes, `parse.ts` reads back as the same thing.
  */
 import type { Terms } from './parse.ts';
-import type { Action, Line, Made, MadeRow, Part, Step, Stitch } from './pattern.ts';
+import { notesBefore } from './steps.ts';
+import type { Action, Counted, Into, Line, Made, MadeRow, Part, Step, Stitch } from './pattern.ts';
 
 const NAMES: Record<Terms, Record<Stitch, string>> = {
 	US: { ch: 'ch', slst: 'sl st', sc: 'sc', hdc: 'hdc', dc: 'dc', tr: 'tr' },
@@ -16,13 +17,36 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const times = (what: string, n: number) => (n === 1 ? what : `${what} x ${n}`);
 const nth = (n: number) => `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
+const place = (into: Into, terms: Terms): string =>
+	'stitch' in into
+		? NAMES[terms][into.stitch] + (into.together ? '2tog' : '')
+		: `${into.chain ? `${into.chain}${['st', 'nd', 'rd'][into.chain - 1] ?? 'th'} ch of ` : ''}next ${into.space === 'any' ? '' : `ch-${into.space} `}sp`;
+
 function shortAct(act: Action, n: number | 'each', terms: Terms, end: string): string {
-	if (act.stitch === 'skip') return `sk ${n}`;
+	if (act.run) return `sk ${act.run.map((s) => `${NAMES[terms][s]}s`).join(' and ')}`;
+	if (act.stitch === 'skip')
+		return !act.into
+			? `sk ${n}`
+			: 'space' in act.into
+				? `sk ${place(act.into, terms)}`
+				: `sk ${n === 1 ? 'next' : n} ${place(act.into, terms)}`;
 	const names = NAMES[terms];
 	const st = names[act.stitch];
-	if (act.standsFor) return `ch ${HEIGHT[act.standsFor]} (counts as first ${names[act.standsFor]})`;
+	if (act.standsFor) {
+		const chains = `ch ${act.chains ?? HEIGHT[act.standsFor]}`;
+		const stand = names[act.standsFor];
+		return act.over > 1
+			? `${chains}, ${stand} in next st (counts as ${stand}${act.over}tog)`
+			: `${chains} (counts as first ${stand})`;
+	}
 	if (act.stitch === 'ch') return `ch ${n}`;
 	if (act.same) return `${n === 1 ? '' : `${n} `}${st} in same st`;
+	if (act.into && act.over === 1) {
+		const made = `${act.make > 1 ? `${act.make} ` : ''}${st} in `;
+		if ('space' in act.into) return times(made + place(act.into, terms), n === 'each' ? 1 : n);
+		return `${made}next ${n === 1 ? '' : `${n} `}${place(act.into, terms)}`;
+	}
+	if (n === 'each' && act.over === 2 && act.stitch === 'sc') return `dec ${end}`;
 	const many = n === 'each' ? 1 : n;
 	if (act.over > 1)
 		return times(act.stitch === 'sc' && act.over === 2 ? 'dec' : `${st}${act.over}tog`, many);
@@ -41,6 +65,7 @@ function shortSteps(steps: readonly Step[], terms: Terms, end: string, inside = 
 		.map((s, i) => {
 			if ('act' in s) return shortAct(s.act, s.times, terms, end);
 			const body = shortSteps(s.group, terms, end, true);
+			if (s.more && s.times !== 'to-end') return `(${body}) x ${s.times - 1} more`;
 			if (s.times !== 'to-end') return `(${body}) x ${s.times}`;
 			if (inside || i !== star) return `(${body}) ${end}`;
 			const to = s.leave ? `to last ${s.leave === 1 ? 'st' : `${s.leave} sts`}` : end;
@@ -67,16 +92,25 @@ function alongChain(steps: readonly Step[], skip: number, terms: Terms, end: str
 	].join(', ');
 }
 
+const counted = (c: Counted, terms: Terms) =>
+	`${c.count} ${'space' in c ? `ch-${c.space} sp` : NAMES[terms][c.stitch] + (c.together ? '2tog' : '')}`;
+
 /** One line in abbreviations. `rows` are the rows it makes. */
 export function shortLine(line: Line, rows: readonly MadeRow[], terms: Terms = 'US'): string {
-	if (line.kind === 'note' || line.unread !== undefined) return line.source;
+	if (line.kind === 'note' || line.unread !== undefined || line.again) return line.source;
 	const count = rows.at(-1)?.made.length;
-	if (line.kind === 'chain') return `Ch ${count ?? 0}`;
-	const word = line.kind === 'round' ? 'Rnd' : 'Row';
+	if (line.kind === 'chain')
+		return `Ch ${count ?? 0}${line.join ? ', join with sl st to first ch' : ''}`;
+	if (!line.from) return `Make a MR with ${shortSteps(line.steps, terms, '')}`;
+	const word = line.kind === 'round' && !line.word ? 'Rnd' : 'Row';
 	const end = line.kind === 'round' ? 'around' : 'across';
 	const several = line.to > line.from;
 	const head = `${word}${several ? 's' : ''} ${line.from}${several ? `-${line.to}` : ''}: `;
-	const total = count === undefined || line.strands ? '' : ` (${count})`;
+	const total = line.tally
+		? ` (${line.tally.map((c) => counted(c, terms)).join(', ')})`
+		: count === undefined || line.strands
+			? ''
+			: ` (${count})`;
 	if (line.copies) {
 		const [a, b] = [line.copies[0], line.copies.at(-1)!];
 		return `${head}rep ${word}${a === b ? ` ${a}` : `s ${a}-${b}`}${total}`;
@@ -96,7 +130,8 @@ export function shortLine(line: Line, rows: readonly MadeRow[], terms: Terms = '
 	if (line.back) out.push(`working on other side of ch, ${shortSteps(line.back, terms, end)}`);
 	for (const s of line.strands ?? [])
 		out.push(`ch ${s.chain}, ${alongChain(s.steps, s.skipFirst, terms, end)}`);
-	if (line.join) out.push('join');
+	if (line.joinsLast) out.push('replacing last st of last rep with a sl st in top of first st');
+	else if (line.join) out.push('join');
 	if (line.turn) out.push('turn');
 	return `${head}${out.filter(Boolean).join(', ')}${total}`;
 }
@@ -105,6 +140,13 @@ export function shortLine(line: Line, rows: readonly MadeRow[], terms: Terms = '
 export function shortStitch(m: Made, row: MadeRow, terms: Terms = 'US'): string {
 	const st = NAMES[terms][m.stitch];
 	if (row.kind === 'chain' || m.kind === 'chain') return 'ch 1';
+	if (m.travel) return `${st} in next st`;
+	if (m.chains)
+		return m.kind === 'decrease'
+			? `ch ${m.chains}, ${st} in next st (counts as ${st}${m.into.length}tog)`
+			: `ch ${m.chains} (counts as ${st})`;
+	if (m.space && row.start !== 'ring')
+		return `${st} in ${m.same || (m.share?.at ?? 1) > 1 ? 'same' : 'next'} ch-${m.space} sp`;
 	if (row.start === 'ring') return `${st} in ${row.ring?.joined === false ? 'same ch' : 'ring'}`;
 	if (m.kind === 'decrease') return `${st}${m.into.length}tog`;
 	return m.kind === 'increase' && m.share?.at !== 1 ? `${st} in same st` : `${st} in next st`;
@@ -121,6 +163,8 @@ export function shortBefore(part: Part, rows: readonly MadeRow[], r: number): st
 	if (last && last.line !== row.line)
 		for (const l of part.lines.slice(last.line, row.line))
 			out.push(...(l.kind === 'note' ? [l.source] : l.notes));
+	if (row.copyOf !== undefined)
+		out.push(...notesBefore(part, rows, r).map((l) => part.lines[l].source));
 	if (line.yarn && last?.line !== row.line) out.push(`With ${line.yarn.code}.`);
 	if (row.ring) out.push(`Ch ${row.ring.chain}${row.ring.joined ? ', join to form a ring' : ''}.`);
 	if (

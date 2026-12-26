@@ -101,8 +101,6 @@
 	controls.enableDamping = true;
 	controls.enablePan = false;
 	// Close enough to see one stitch, but never in among the yarn.
-	// svelte-ignore state_referenced_locally
-	controls.minDistance = Math.min(far * 0.45, shape.radius + 4);
 	controls.maxDistance = far * 2;
 	controls.addEventListener('start', () => takeOver());
 	$effect(() => () => {
@@ -148,13 +146,33 @@
 	let lowered = 0;
 	const want = new Vector3();
 	const centre = new Vector3();
+	const heights = stitches.map((s) => s.top[1]);
+	const tall =
+		heights.reduce((a, b) => Math.max(a, b), -Infinity) -
+		heights.reduce((a, b) => Math.min(a, b), Infinity);
+	const across =
+		2 * stitches.reduce((most, s) => Math.max(most, Math.hypot(s.top[0], s.top[2])), 0);
 	const hold = new Vector3();
 	const foot = new Vector3();
 	/** How far off to stand to follow one strand. */
 	const NEAR = 8;
-	/** A long, thin piece can't be seen whole while it's made, so the view travels along it. */
 	// svelte-ignore state_referenced_locally
-	const long = !round && shape.radius > 14;
+	const big = shape.radius > 14;
+	/** A long, thin piece can't be seen whole while it's made, so the view travels along it. */
+	const long = big && (!round || tall > across * 2.5);
+	/** The start of a wide, flat round would be a speck, so the view moves out as it grows. */
+	const reach: number[] = [0];
+	if (big && round && tall < across * 0.2)
+		for (const s of stitches) reach.push(Math.max(reach.at(-1)!, Math.hypot(...s.top)));
+	const farNow = () =>
+		reach.length > 1 && made < stitches.length
+			? Math.min(far, Math.max(reach[made] + 1, 5) * 3.9)
+			: far;
+	// svelte-ignore state_referenced_locally
+	const nearest = Math.min(far * 0.45, long || reach.length > 1 ? 12 : shape.radius + 4);
+	$effect(() => {
+		controls.minDistance = thread ? Math.min(NEAR, nearest) : nearest;
+	});
 	const lastHold = new Vector3();
 	const lastTurn = new Quaternion();
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -193,16 +211,19 @@
 				}
 				// Close in on the stitch being made, or back to all of it.
 				const close = thread && made < stitches.length;
-				want.setLength(far);
+				const distance = farNow();
+				want.setLength(distance);
 				const whole = !close && (!long || made >= stitches.length);
-				centre.copy(whole ? new Vector3() : top);
+				if (whole) centre.set(0, 0, 0);
+				else if (round && !close) centre.set(0, top.y, 0);
+				else centre.copy(top);
 				controls.target.lerp(centre, ease);
 				if (long || close) want.setLength(whole ? far : close ? NEAR : 30).add(controls.target);
 				// Round pieces are circled, not cut through, and any zoom eases back out.
 				const away = camera.position.length();
 				const turn = still ? 1 : 1 - Math.exp(-dt * 1.6);
 				camera.position.lerp(want, turn);
-				if (!long && !close) camera.position.setLength(away + (far - away) * turn);
+				if (!long && !close) camera.position.setLength(away + (distance - away) * turn);
 			}
 			lamp.position.copy(camera.position);
 			if (controls.update()) moved = true;

@@ -4,7 +4,7 @@
  * stars become the box. Anything it doesn't recognize is left as it was said.
  */
 import { DEC, INC, sayLine } from './exact.ts';
-import { parseLine, type Terms } from './parse.ts';
+import { ASIDE, parseLine, type Terms } from './parse.ts';
 import type { Line, Stitch } from './pattern.ts';
 
 /** What a small picture beside the words shows. */
@@ -22,6 +22,8 @@ export interface Do {
 	/** The designer's own aside, such as what a chain counts as. */
 	aside?: string;
 	drawing?: Drawing;
+	/** A repeat inside a repeat, so many times over. `words` is then how many. */
+	inside?: Do[];
 }
 export type Block =
 	| { kind: 'do'; list: Do[] }
@@ -53,7 +55,12 @@ function split(text: string, at: RegExp): string[] {
 	return out.map((s) => s.trim()).filter(Boolean);
 }
 const sentences = (text: string) => split(text, /^\.(?:\s+(?=[A-Z\d([*])|$)/);
-const clauses = (text: string) => split(text.replace(/[.,;]\s*$/, ''), /^[,;]\s+/);
+const clauses = (text: string) =>
+	split(text.replace(/[.,;]\s*$/, ''), /^[,;]\s+/).flatMap((c) => {
+		// "Skip 1 and single crochet in the next stitch" is two things to do.
+		const two = /^(skip .+?) (and (?:single|half double|double|treble) crochet in .+)$/i.exec(c);
+		return two ? [two[1], two[2]] : [c];
+	});
 
 /** The words inside one pair of brackets, when that pair holds all of them. */
 function unwrapped(text: string): string | undefined {
@@ -85,6 +92,8 @@ function drawingOf(words: string): Drawing | undefined {
 	const [step] = line.steps;
 	if (line.unread !== undefined || line.join || line.turn || line.notes.length) return undefined;
 	if (line.steps.length !== 1 || !('act' in step) || step.act.same) return undefined;
+	// Going around chains isn't going into a stitch, and there's no picture for it yet.
+	if (step.act.into && 'space' in step.act.into) return undefined;
 	const { stitch, make, over } = step.act;
 	const { times } = step;
 	if (stitch === 'skip') return times === 'each' ? undefined : { of: 'skip', count: times };
@@ -95,6 +104,9 @@ function drawingOf(words: string): Drawing | undefined {
 }
 
 function toDo(clause: string): Do {
+	const again = /^(.+) (\d+ (?:more )?times)$/i.exec(clause);
+	const list = again && unwrapped(again[1]);
+	if (list) return { words: again[2], inside: clauses(list).map(toDo) };
 	let words = clause;
 	let means: string | undefined;
 	let aside: string | undefined;
@@ -105,6 +117,8 @@ function toDo(clause: string): Do {
 		}
 	const counts = /^(.+) \(((?:counts as|does not|doesn't) [^()]+)\)$/i.exec(words);
 	if (counts) [, words, aside] = counts;
+	const remark = !aside && ASIDE.exec(words);
+	if (remark) [, words, aside] = remark;
 	const drawing = drawingOf(words);
 	return {
 		words: upper(words),
@@ -139,7 +153,28 @@ function blocksIn(text: string): Block[] {
 const STAR =
 	/^([^*]*)\*\s*([^*]+?)\*?[;,.]?\s+repeat (?:from )?\*(?: to \*)?,? ((?:around|across|to|until|\d+)\b[^,;.]*)[,;.]?\s*([^*]*)$/i;
 
-function setOutWords(text: string): Block[] {
+/** "**a, b**. Repeat from ** to ** 2 times" */
+const INNER =
+	/\*\*\s*([^*]+?)[\s,.;]*\*\*[\s,.;]*repeat (?:from )?\*\* to \*\* (?:a total of )?(\d+ (?:more )?times)/gi;
+/** The same with single stars, whose closing one is often left out. */
+const OUTER =
+	/^([^*]*)\*\s*([^*]+?)[\s,.;]*\*?[\s,.;]*repeat (?:from )?\* to \* ((?:a total of )?\d+ (?:more )?times)[,;.]?\s*([^*]*)$/i;
+
+function setOutWords(whole: string): Block[] {
+	const text = whole.replace(INNER, '($1) $2');
+	const outer = OUTER.exec(text);
+	if (outer) {
+		const [, before, body, times, rest] = outer;
+		return [
+			...setOutWords(before),
+			{
+				kind: 'repeat',
+				list: clauses(body).map(toDo),
+				times: / more /.test(times) ? `Repeat ${times}` : upper(times)
+			},
+			...setOutWords(rest)
+		];
+	}
 	const star = STAR.exec(text);
 	if (star) {
 		const [, before, body, end, rest] = star;
@@ -155,14 +190,15 @@ function setOutWords(text: string): Block[] {
 			(b) => b.kind === 'repeat' || (b.kind === 'do' && b.list.some((d) => d.drawing))
 		);
 		// Advice such as "Fasten off, leaving a long tail" reads best as the sentence it is.
-		return known ? blocks : [{ kind: 'say', words: `${upper(s)}.` }];
+		return known ? blocks : [{ kind: 'say', words: /[.!?]$/.test(s) ? upper(s) : `${upper(s)}.` }];
 	});
 }
 
 /** One line of the pattern, set out. Its "Round 3" is left for the heading, unless it covers several. */
 export function setOut(line: Line, terms: Terms = 'US'): Block[] {
 	const said = sayLine(line, terms);
-	if (line.unread !== undefined) return [{ kind: 'say', words: said }];
+	if (line.unread !== undefined || line.section || line.again)
+		return [{ kind: 'say', words: said }];
 	const head = /^((?:Rounds?|Rows?) \d+(?: (?:to|and) \d+)?(?: \([^)]*\))?)[:.)-]?\s+/i.exec(said);
 	const lead = head && line.kind !== 'note' && /\(| (?:to|and) /.test(head[1]) ? head[1] : '';
 	const body = head ? said.slice(head[0].length) : said;
@@ -185,6 +221,7 @@ export const saysTotal = (blocks: readonly Block[]) =>
 export const inOneRun = (list: readonly Do[]): string =>
 	list
 		.map((d, i) => {
+			if (d.inside) return `(${inOneRun(d.inside)}) ${d.words}`;
 			const words = i ? d.words.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase()) : d.words;
 			return d.aside ? `${words} (${d.aside.charAt(0).toLowerCase()}${d.aside.slice(1)})` : words;
 		})

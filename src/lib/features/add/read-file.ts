@@ -23,6 +23,8 @@ const LSTM_ONLY = 1;
 /** Fewer letters than this on a PDF page means it's a scan. */
 const SCANNED = 20;
 const MAX_PAGES = 12;
+/** Less sure than this about a page with no words of its own, beside pages that have them, and it's a drawing. */
+const DRAWING = 70;
 
 export interface ReadFile {
 	text: string;
@@ -137,9 +139,8 @@ async function readPdf(file: Blob, progress: (share: number) => void): Promise<R
 	const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
 	const doc = await task.promise;
 	try {
-		const text: string[] = [];
+		const pages: { lines: string[]; sure: number; scanned?: boolean }[] = [];
 		let picture: Blob | undefined;
-		let sure = 100;
 		const count = Math.min(doc.numPages, MAX_PAGES);
 		for (let n = 1; n <= count; n++) {
 			const page = await doc.getPage(n);
@@ -166,16 +167,21 @@ async function readPdf(file: Blob, progress: (share: number) => void): Promise<R
 				];
 			});
 			if (words.reduce((sum, w) => sum + w.text.replace(/\W/g, '').length, 0) >= SCANNED)
-				text.push(...pageLines(words, mend));
+				pages.push({ lines: pageLines(words, mend), sure: 100 });
 			else {
 				const scan = await readCanvas(canvas, (s) => progress((n - 1 + s) / count));
-				text.push(...scan.lines);
-				sure = Math.min(sure, scan.sure);
+				pages.push({ ...scan, scanned: true });
 			}
 			progress(n / count);
 			page.cleanup();
 		}
-		return { text: text.join('\n'), picture: picture!, sure };
+		const typed = pages.some((p) => !p.scanned);
+		const read = pages.filter((p) => !(typed && p.scanned && p.sure < DRAWING));
+		return {
+			text: read.flatMap((p) => p.lines).join('\n'),
+			picture: picture!,
+			sure: Math.min(...read.map((p) => p.sure))
+		};
 	} finally {
 		await task.destroy();
 	}

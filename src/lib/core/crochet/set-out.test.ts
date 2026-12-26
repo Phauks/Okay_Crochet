@@ -6,6 +6,11 @@ import { COASTER_UK, PEBBLE, TOADSTOOL } from './samples.ts';
 import { inOneRun, setOut, type Block } from './set-out.ts';
 
 const out = (text: string, terms: Terms = 'US') => setOut(parseLine(text, terms), terms);
+/** Made up: the ways lace patterns write a repeat, one inside another among them. */
+const LACE = `Rnd 1: Ch 3 (counts as dc), 11 dc in ring, join. (12)
+R2 slst in next dc, ch 3 (counts as dc), 2dc in same dc, *ch 2, sk 1dc, 3 dc in next dc*, repeat *-* 5 times, ch 2, join with slst to top of initial ch-3 (18 dcs, 6 ch-2 spaces)
+R3 *sk next dc, sc in next dc (tip made), **ch 3, sc in next ch-2 sp**. Repeat **-** 2 times, ch 3*. Repeat *-* 6 times, join with slst in top of initial sc.
+R4 ch 1, *sc in next sp, ch 5*. Repeat *-* 5 more times, join.`;
 /** The bare words, without pictures. */
 const words = (blocks: Block[]) =>
 	blocks.map((b) =>
@@ -98,6 +103,7 @@ describe('a line set out as a list', () => {
 			[TOADSTOOL, 'US'],
 			[PEBBLE, 'US'],
 			[COASTER_UK, 'UK'],
+			[LACE, 'US'],
 			...CATALOGUE.map((e): [string, Terms] => [e.text, e.terms])
 		];
 		for (const [text, terms] of texts)
@@ -106,13 +112,21 @@ describe('a line set out as a list', () => {
 					const said = sayLine(line, terms)
 						.replace(INC, '')
 						.replace(DEC, '')
+						.replace(/repeat from \*+ to \*+ (?=\d+ more)/gi, 'repeat ')
+						.replace(/repeat from \*+ to \*+ /gi, '')
 						.replace(/repeat from \*/i, 'repeat');
 					const shown = setOut(line, terms)
 						.flatMap((b) =>
 							b.kind === 'say'
 								? [b.words]
 								: [
-										...b.list.map((d) => [d.words, d.aside].join(' ')),
+										...b.list.map((d) =>
+											[
+												...(d.inside ?? []).flatMap((n) => [n.words, n.aside]),
+												d.words,
+												d.aside
+											].join(' ')
+										),
 										b.kind === 'repeat' ? b.times : ''
 									]
 						)
