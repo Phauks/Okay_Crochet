@@ -17,3 +17,4 @@
 - The library (`core/crochet/catalogue`) holds only patterns written for this app, with `source` saying so. Trevor, 2026-12-26: only list a pattern whose design the app holds, and show a picture drawn from it. Nobody else's is listed. After changing one, run `npm run pictures` and look at the result.
 - Moving between parts is `features/parts/Parts.svelte`, and how to make a stitch is `features/learn/StitchButtons.svelte`, which opens over the screen you're on. Use them wherever parts or stitches are named; never send someone away from what they're making to look up a stitch (Trevor, 2026-12-26).
 - A pattern's own page is the tabs in `features/about`. Numbers there come from `core/crochet/facts.ts`, counted from the worked stitches, never typed in.
+- Difficulty and time come from `core/crochet/effort.ts`, which counts them from the pattern and shows its working (Trevor, 2026-12-26). Never set either by hand.
