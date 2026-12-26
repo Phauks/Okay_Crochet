@@ -8,7 +8,7 @@ test('teaches a stitch and practises it', async ({ page }) => {
 	await page.getByRole('link', { name: /Practise it/ }).click();
 	await page.getByRole('button', { name: 'Forward one stitch' }).click();
 	await expect(page.getByText('Stitch 2 of 13')).toBeVisible();
-	await page.getByRole('link', { name: 'Lemon peel' }).click();
+	await page.getByRole('link', { name: 'Back to Lemon peel' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lemon peel');
 });
 

@@ -49,7 +49,7 @@ test('renames and deletes a pattern', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByLabel('Pattern name').fill('Bear for Sam');
 	await page.getByLabel('Pattern name').blur();
-	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
+	await page.getByRole('link', { name: 'Back to Patterns' }).click();
 	await page.getByRole('link', { name: /Bear for Sam/ }).click();
 	await page.getByRole('button', { name: 'Delete this pattern' }).click();
 	await page.getByRole('button', { name: 'Delete it' }).click();
