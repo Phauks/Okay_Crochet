@@ -2,6 +2,7 @@
 	// Names of stitches to press. How to make one opens over the screen you're on, so you never
 	// lose your place to look something up.
 	import type { Lesson } from '#lib/core/crochet/lessons.ts';
+	import Cross from '../close/Cross.svelte';
 	import LessonPiece from './LessonPiece.svelte';
 	import LessonWords from './LessonWords.svelte';
 
@@ -35,7 +36,7 @@
 		<div class="help">
 			<header>
 				<h2 id="stitch-name">{showing.name}</h2>
-				<button onclick={() => box?.close()}>Close</button>
+				<Cross press={() => box?.close()} />
 			</header>
 			<div class="piece"><LessonPiece lesson={showing} /></div>
 			<div class="words"><LessonWords lesson={showing} /></div>
@@ -45,16 +46,19 @@
 
 <style>
 	dialog {
-		width: 28rem;
+		width: 60rem;
+		max-width: min(60rem, calc(100vw - 2rem));
 		padding: 0;
 		overflow: hidden;
 	}
+	/* The stitch on the left and how to make it on the right, always the same size. */
 	.help {
 		display: grid;
-		grid-template-rows: auto minmax(8rem, 14rem) minmax(0, 1fr);
-		max-height: min(85dvh, 42rem);
+		grid-template: auto minmax(0, 1fr) / 1.1fr 1fr;
+		height: min(85dvh, 36rem);
 	}
 	header {
+		grid-column: 1 / -1;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
@@ -69,17 +73,12 @@
 		overscroll-behavior: contain;
 		padding: 0.5rem 1.25rem 0.5rem;
 	}
-	@media (orientation: landscape) and (max-height: 34rem) {
-		dialog {
-			width: 44rem;
-			max-width: calc(100vw - 2rem);
-		}
+	/* A phone held upright has no room for two sides, so the stitch goes above the words. */
+	@media (max-width: 40rem) and (orientation: portrait) {
 		.help {
-			grid-template: auto minmax(0, 1fr) / 1fr 1fr;
-			height: 85dvh;
-		}
-		header {
-			grid-column: 1 / -1;
+			grid-template: auto minmax(8rem, 14rem) minmax(0, 1fr) / 100%;
+			height: auto;
+			max-height: min(85dvh, 42rem);
 		}
 	}
 </style>

@@ -13,6 +13,7 @@
 	// Every part of a piece and how far along it is: a list down the side where there's room,
 	// or one button that opens the same list.
 	import { tick } from 'svelte';
+	import Cross from '../close/Cross.svelte';
 
 	let {
 		rows,
@@ -96,7 +97,7 @@
 		<div>
 			<header>
 				<h2>{title}</h2>
-				<button onclick={() => sheet?.close()}>Close</button>
+				<Cross press={() => sheet?.close()} />
 			</header>
 			{@render all()}
 		</div>
