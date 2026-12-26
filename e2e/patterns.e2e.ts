@@ -20,7 +20,9 @@ test('keeps a pattern, its corrections and your place', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
 
 	await page.getByRole('button', { name: 'Start making' }).click();
-	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'I did that stitch' }).click();
+	await page.getByRole('button', { name: 'Stitch by stitch' }).click();
+	for (let i = 0; i < 3; i++)
+		await page.getByRole('button', { name: 'Forward one stitch' }).click();
 	await expect(page.getByText('Stitch 4 of 6')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('Stitch 4 of 6')).toBeVisible();
@@ -106,9 +108,9 @@ test('changes a line while making, and the piece and your place follow', async (
 	await paste(page, `${BEAR}\n\nBody\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)`);
 	await page.getByRole('button', { name: 'Start making' }).click();
 	await page.getByRole('button', { name: 'Body' }).click();
-	await expect(page.getByText('0 of 18 stitches')).toBeVisible();
-	await page.getByRole('button', { name: 'Finish this round' }).click();
-	await page.getByRole('button', { name: 'I did that stitch' }).click();
+	await page.getByRole('button', { name: 'Round 1 done' }).click();
+	await page.getByRole('button', { name: 'Stitch by stitch' }).click();
+	await page.getByRole('button', { name: 'Forward one stitch' }).click();
 	await expect(page.getByText('Stitch 2 of 12')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Change this line' }).click();
@@ -119,11 +121,11 @@ test('changes a line while making, and the piece and your place follow', async (
 	await expect(page.getByRole('dialog').getByText('That makes 18 stitches.')).toBeVisible();
 	await page.getByRole('button', { name: 'Save the change' }).click();
 	await expect(page.getByText('Stitch 2 of 18')).toBeVisible();
-	await expect(page.getByText('7 of 24 stitches')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Body done' })).toBeVisible();
 
 	// The head starts with the same words, and is left alone.
 	await page.getByRole('button', { name: 'Head' }).click();
-	await expect(page.getByText('0 of 36 stitches')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 });
 
 test('adds a round to the words, and puts the original back', async ({ page }) => {
@@ -148,11 +150,12 @@ test('switches between plain English and abbreviations, and remembers', async ({
 	await page.getByRole('button', { name: 'Abbreviations' }).click();
 	await expect(page.getByText('Rnd 2: inc in each st around (12)')).toBeVisible();
 	await page.getByRole('button', { name: 'Start making' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('sc in ring');
+	const said = page.getByRole('article');
+	await expect(said).toContainText('6 sc in MR (6)');
 	await page.reload();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('sc in ring');
+	await expect(said).toContainText('6 sc in MR (6)');
 	await page.getByRole('button', { name: 'Plain English' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Single crochet into the ring');
+	await expect(said).toContainText('6 single crochets in a magic ring. That makes 6 stitches.');
 });
 
 const PAGE = `<html><head><title>Acorn Pattern - Yarn Blog</title></head><body><nav>Row 1 of links</nav>
@@ -185,30 +188,83 @@ test('says what is wrong with a link', async ({ page }) => {
 	await expect(page.getByText("That site won't let the app read its page.")).toBeVisible();
 });
 
-test('goes straight to any step, and back again', async ({ page }) => {
+test('one press is one round, and looking around never loses your place', async ({ page }) => {
 	await paste(page, `${BEAR}\nRnds 4-6: sc in each st around (18)\nFasten off.`);
-	await page.getByRole('button', { name: /^Round 2:/ }).click();
-	await expect(page).toHaveURL(/make$/);
-	await expect(page.getByRole('heading', { name: 'Round 2', exact: true })).toBeVisible();
-	await expect(page.getByText('6 of 90 stitches')).toBeVisible();
+	await page.getByRole('button', { name: 'Start making' }).click();
+	const title = page.getByRole('heading', { level: 1 });
+	const home = page.getByRole('button', { name: 'Back to round 2' });
+	await page.getByRole('button', { name: 'Round 1 done' }).click();
+	await expect(title).toHaveText('Round 2');
 
-	await page.getByRole('button', { name: 'Round 5', exact: true }).click();
-	await expect(page.getByText('54 of 90 stitches')).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Round 5', exact: true })).toBeInViewport();
-	await page.getByRole('button', { name: 'Back to my place' }).click();
-	await expect(page.getByText('6 of 90 stitches')).toBeVisible();
+	// The list, the skip buttons, the slider and playing only look.
+	await page.getByRole('button', { name: /^Round 5:/ }).click();
+	await expect(title).toHaveText('Round 5');
+	await expect(title).toBeInViewport();
+	await expect(page.getByText('2 of 3 the same')).toBeVisible();
+	await page.getByRole('button', { name: 'The one after' }).click();
+	await expect(title).toHaveText('Round 6');
+	await expect(page.getByRole('article')).toContainText('Fasten off.');
+	await page.getByLabel('Step', { exact: true }).fill('2');
+	await expect(title).toHaveText('Round 3');
+	await page.getByRole('button', { name: 'Watch round 3' }).click();
+	await expect(page.getByText('All 18 stitches made')).toBeVisible({ timeout: 15_000 });
+	await home.click();
+	await expect(title).toHaveText('Round 2');
+	await page.getByRole('button', { name: 'The one after' }).click();
+	await page.reload();
+	await expect(title).toHaveText('Round 2');
 
-	// The place is kept when the jump starts from the whole pattern, too.
+	// Choosing a step from the whole pattern looks too, until you say you're there.
 	await page.getByRole('link', { name: 'Whole pattern' }).click();
 	await page.getByRole('button', { name: /^Rounds 4 to 6:/ }).click();
-	await expect(page.getByText('36 of 90 stitches')).toBeVisible();
-	await page.getByRole('button', { name: 'Back to my place' }).click();
-	await expect(page.getByText('6 of 90 stitches')).toBeVisible();
+	await expect(title).toHaveText('Round 4');
+	await expect(home).toBeVisible();
+	await page.getByRole('button', { name: "I'm here" }).click();
+	await expect(page.getByRole('button', { name: 'Round 4 done' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Round 4 done' })).toBeVisible();
+});
+
+test('leads from one part to the next, and then to putting it together', async ({ page }) => {
+	await paste(
+		page,
+		'Duo\n\nHead\nRnd 1: 6 sc in MR (6)\n\nBody\nRnd 1: 6 sc in MR (6)\n\nAssembly\nSew the head to the body.'
+	);
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Head done, start Body' }).click();
+	await page.getByRole('button', { name: 'Body done, put it together' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Put it together');
+	await page.getByRole('button', { name: 'Head', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Start Body' })).toBeVisible();
+});
+
+test('keeps the screen on while making', async ({ page }) => {
+	await page.addInitScript(() => {
+		const held: string[] = ((window as unknown as { held: string[] }).held = []);
+		Object.defineProperty(navigator, 'wakeLock', {
+			value: {
+				request: async (kind: string) => (
+					held.push(kind),
+					{ release: async () => void held.push('released') }
+				)
+			}
+		});
+	});
+	const held = () => page.evaluate(() => (window as unknown as { held: string[] }).held);
+	await paste(page, BEAR);
+	expect(await held()).toEqual([]);
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await expect.poll(held).toEqual(['screen']);
+	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await expect.poll(held).toEqual(['screen', 'released']);
 });
 
 test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByRole('button', { name: 'Start making' }).click();
+	// The whole pattern has a Round 3 to press as well, so wait until it has gone.
+	const player = page.getByRole('group', { name: 'Player' });
+	await expect(player).toBeVisible();
 	const last = page.getByRole('button', { name: /^Round 3:/ });
 	for (const path of ['', '/learn/flat-circle']) {
 		if (path) await page.goto(path);
@@ -216,6 +272,7 @@ test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 		await end.scrollIntoViewIfNeeded();
 		await expect(end).toBeInViewport();
 		await expect(page.locator('canvas')).toBeInViewport({ ratio: 1 });
+		if (!path) await expect(player).toBeInViewport({ ratio: 1 });
 		expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
 			true
 		);

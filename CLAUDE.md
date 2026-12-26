@@ -10,5 +10,6 @@
 - Before pushing: `npm run verify`, and `npm run build && npm run e2e` for a change to a screen.
 - Every screen sits inside the main navigation: tabs along the bottom, or a sidebar from 60rem. Use `--tall` for a full-height screen, never `100dvh`.
 - `exact.ts` says a line in plain English from the designer's printed words, in their order. It only spells out; never drop, merge, reorder or sum up what they wrote.
+- On the Making screen one press is one round (Trevor, 2026-12-26). Your place moves only with "done", "I'm here" or stitch by stitch on your own round. Playing, skipping, the slider and the list only look.
 - Change a pattern's words only through `changed` in `library/read-pattern.ts`, which keeps your place in every part. What `short.ts` writes, `parse.ts` must read back as the same thing.
 - The library (`core/crochet/catalogue`) holds only patterns written for this app, with `source` saying so. Anyone else's is a link with plain facts, never its words or photos. After changing one, run `npm run pictures` and look at the result.

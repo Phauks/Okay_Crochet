@@ -21,6 +21,7 @@
 		follow,
 		marks,
 		yarn: yarnHex,
+		lower = 0,
 		takeOver
 	}: {
 		shape: Shape;
@@ -28,6 +29,8 @@
 		made: number;
 		follow: boolean;
 		marks: boolean;
+		/** How far down to draw it, as a share of the height, to clear buttons along the top. */
+		lower?: number;
 		takeOver: () => void;
 	} = $props();
 
@@ -165,6 +168,7 @@
 		const { width, height } = size.current;
 		if (height && camera.aspect !== width / height) {
 			camera.aspect = width / height;
+			if (lower) camera.setViewOffset(width, height, 0, -height * lower, width, height);
 			camera.updateProjectionMatrix();
 		}
 	});

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { sayAfter } from './english.ts';
 import { sayLine, sayNote } from './exact.ts';
 import { parseLine, parsePattern } from './parse.ts';
-import { startOf } from './place.ts';
 import { PEBBLE, TOADSTOOL } from './samples.ts';
 import { workPart } from './work.ts';
 
@@ -88,12 +87,5 @@ Rnd 2: sc in each st around (6)`;
 		expect(tail.lines[0].join).toBe(true);
 		expect(sayLine(tail.lines[0])).toMatch(/^Row 1 \(right side\): With red yarn \(CB\), chain 4/);
 		expect(sayAfter(tail, workPart(tail).rows)).toBe('Join with a slip stitch. Fasten off.');
-	});
-
-	it('finds where each step begins, notes included', () => {
-		const ball = parsePattern(TOY).parts[2];
-		const { rows } = workPart(ball);
-		expect(ball.lines.map((_, i) => startOf(rows, i))).toEqual([0, 6, 6]);
-		expect(startOf(rows, ball.lines.length)).toBe(12);
 	});
 });

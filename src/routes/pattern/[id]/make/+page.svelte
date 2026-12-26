@@ -12,6 +12,9 @@
 	// Read again only when the words change, not at every stitch.
 	const read = $derived(text !== undefined && terms ? readPattern({ text, terms }) : undefined);
 
+	/** The step being looked at, when it isn't the one you're on. It outlives a change of words. */
+	let look = $state(page.state.look?.step);
+
 	function reach(at: number) {
 		if (!saved) return;
 		const places = placed(saved, saved.part, at);
@@ -28,10 +31,10 @@
 			worked={read.worked}
 			part={saved.part}
 			bind:at={() => saved.places[saved.part] ?? 0, reach}
-			choose={(part) => library.change(id, { part })}
+			bind:look
+			choose={(part) => ((look = undefined), library.change(id, { part }))}
 			back={{ href: `/pattern/${id}`, label: 'Whole pattern' }}
 			{saved}
-			was={page.state.was?.part === saved.part ? page.state.was.at : undefined}
 		/>
 	{/key}
 {:else if saved}

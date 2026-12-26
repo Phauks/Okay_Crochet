@@ -1,0 +1,68 @@
+import type { MadeRow, Part } from './pattern.ts';
+
+/** What you'd do between two looks at the pattern: one round or row, whole. */
+export interface OneStep {
+	line: number;
+	number: number;
+	kind: MadeRow['kind'];
+	/** Its rows. A row of several lengths, or one that starts with its own chain, has more than one. */
+	rows: number[];
+	/** Its first stitch, counted through the part. */
+	start: number;
+	count: number;
+	/** Which one of a line that covers several, such as 2 of 4. */
+	nth: number;
+	of: number;
+	/** Lines of advice printed just before it, and after the last step. */
+	notes: number[];
+	after: number[];
+}
+
+export function stepsOf(part: Part, rows: readonly MadeRow[]): OneStep[] {
+	const steps: OneStep[] = [];
+	let start = 0;
+	rows.forEach((row, r) => {
+		const last = steps.at(-1);
+		if (last && last.line === row.line && last.number === row.number) {
+			last.rows.push(r);
+			last.count += row.made.length;
+			if (row.kind !== 'chain') last.kind = row.kind;
+		} else
+			steps.push({
+				line: row.line,
+				number: row.number,
+				kind: row.kind,
+				rows: [r],
+				start,
+				count: row.made.length,
+				nth: 1,
+				of: 1,
+				notes: [],
+				after: []
+			});
+		start += row.made.length;
+	});
+	steps.forEach((step, i) => {
+		const same = steps.filter((s) => s.line === step.line);
+		step.nth = same.indexOf(step) + 1;
+		step.of = same.length;
+		const before = steps[i - 1]?.line ?? -1;
+		for (let l = before + 1; l < step.line; l++) step.notes.push(l);
+	});
+	const end = steps.at(-1);
+	if (end) for (let l = end.line + 1; l < part.lines.length; l++) end.after.push(l);
+	return steps;
+}
+
+/** The step a stitch is in. Past the end, it's the last one. */
+export const stepAt = (steps: readonly OneStep[], stitch: number): number =>
+	Math.max(
+		0,
+		steps.findLastIndex((s) => s.start <= stitch)
+	);
+
+/** The step a line is made in. A note such as "Stuff" goes with the step after it, or the last. */
+export const stepOfLine = (steps: readonly OneStep[], line: number): number => {
+	const found = steps.findIndex((s) => s.line >= line);
+	return found < 0 ? steps.length - 1 : found;
+};
