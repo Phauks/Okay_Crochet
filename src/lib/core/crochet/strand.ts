@@ -14,6 +14,8 @@ export interface Strand {
 	stitch: Uint32Array;
 	/** How many points are laid down once this many stitches are made, from 0 to all of them. */
 	ends: number[];
+	/** Where each open loop goes round the hook: the far end of the loop, for each entry in `ends`. */
+	tips: number[];
 	/** How far along the yarn each point is, in stitch widths. */
 	along: Float32Array;
 	/** Points where a new length of yarn starts, because nothing joins it to the one before. */
@@ -25,6 +27,8 @@ export const HOLD = 0.115;
 export const THICK = 0.15;
 /** Points along each stitch width of yarn. */
 const FINE = 6;
+/** Where along a stitch its loops are pulled up: towards the next stitch. */
+const COLUMN = 0.4;
 
 const add = (a: Vec, b: Vec, k = 1): Vec => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mix = (a: Vec, b: Vec, t: number): Vec => add(a, add(b, a, -1), t);
@@ -41,17 +45,20 @@ const unit = (a: Vec, or: Vec = [0, 1, 0]): Vec => {
 };
 const square = (a: Vec, to: Vec): Vec => add(a, to, -dot(a, to));
 
+/** A leaning stitch does most of its leaning low down. */
+const straighten = (t: number) => (t > 0 && t < 1 ? t * (2 - t) : t);
+
 /** How many times the hook pulls through before a stitch is done, and how often the yarn goes round it first. */
 const PULLS: Record<Stitch, number> = { ch: 0, slst: 0, sc: 1, hdc: 1, dc: 2, tr: 3 };
 const WRAPS: Record<Stitch, number> = { ch: 0, slst: 0, sc: 0, hdc: 1, dc: 1, tr: 2 };
 
 /** Which way is along, up and towards the person making it. */
-interface Frame {
+export interface Frame {
 	u: Vec;
 	v: Vec;
 	w: Vec;
 }
-function frameOf(s: Placed): Frame {
+export function frameOf(s: Placed): Frame {
 	const flat = s.made.stitch === 'ch' && far(s.top, s.foot) < 1e-3;
 	const u0 = unit(s.along, [1, 0, 0]);
 	let v = unit(square(flat ? [0, 1, 0] : add(s.top, s.foot, -1), u0), [0, 0, 0]);
@@ -65,6 +72,7 @@ export function strandOf(shape: Shape): Strand {
 	const guide: Vec[] = [];
 	const owner: number[] = [];
 	const marks: number[] = [];
+	const bends: number[] = [];
 	const cuts: number[] = [];
 	const put = (i: number, ...ps: Vec[]) => {
 		for (const p of ps) {
@@ -77,6 +85,7 @@ export function strandOf(shape: Shape): Strand {
 			points: new Float32Array(),
 			stitch: new Uint32Array(),
 			ends: [0],
+			tips: [0],
 			along: new Float32Array(),
 			breaks: []
 		};
@@ -88,27 +97,41 @@ export function strandOf(shape: Shape): Strand {
 		const { u } = frames[i];
 		const turned = i + 1 < n && dot(u, frames[i + 1].u) < 0;
 		return near(i) && !turned
-			? mix(stitches[i].top, stitches[i + 1].top, 0.5)
+			? mix(add(stitches[i].top, u, 0.5), add(stitches[i + 1].top, frames[i + 1].u, -0.5), 0.5)
 			: add(stitches[i].top, u, 0.5);
 	};
 	const joinBefore = (i: number): Vec =>
 		i > 0 && near(i - 1) && dot(frames[i - 1].u, frames[i].u) >= 0
 			? joinAfter(i - 1)
-			: add(stitches[i].top, frames[i].u, -0.5);
+			: add(
+					stitches[i].top,
+					frames[i].u,
+					near(i) ? -far(stitches[i].top, stitches[i + 1].top) / 2 : -0.5
+				);
 
 	/** How a loop gets from the back of the work to where it comes up, one side of it. */
 	type Way = (side: 1 | -1) => Vec[];
 	/** A loop lying along the top, from where it comes up to where the next one holds it. */
-	const link = (i: number, from: Vec, to: Vec, f: Frame, way: Way) => {
+	const link = (i: number, from: Vec, to: Vec, f: Frame, way: Way, onto = f) => {
 		const u = unit(add(to, from, -1), f.u);
 		const v = unit(square(f.v, u), f.v);
 		const w = cross(v, u);
 		const at = (s: number, y: number, z: number) => add(add(mix(from, to, s), v, y), w, z);
 		put(i, ...way(1));
-		put(i, at(0.02, 0, 0.1), at(0.2, 0.13, 0.17), at(0.6, 0.1, 0.27));
-		put(i, at(1, -0.02, 0.27), add(at(1, -0.1, 0), u, 0.27), at(1, -0.02, -0.27));
+		put(i, at(0, -0.06, 0.1), at(0.2, 0.13, 0.17), at(0.6, 0.1, 0.27));
+		put(
+			i,
+			at(1, -0.05, 0.27),
+			add(
+				add(to, unit(add(v, onto.v)), -0.13),
+				unit(add(u, onto.u)),
+				0.32 + 0.35 * (1 - dot(u, onto.u))
+			),
+			at(1, -0.05, -0.27)
+		);
 		marks.push(guide.length);
-		put(i, at(0.6, 0.1, -0.27), at(0.2, 0.13, -0.17), at(0.02, 0, -0.1));
+		bends.push(guide.length - 2);
+		put(i, at(0.6, 0.1, -0.27), at(0.2, 0.13, -0.17), at(0, -0.06, -0.1));
 		put(i, ...way(-1).reverse());
 	};
 
@@ -119,11 +142,16 @@ export function strandOf(shape: Shape): Strand {
 		const from = joinBefore(0);
 		if (stitches[0].made.stitch !== 'ch' && shape.round) {
 			const centre = stitches[0].foot.map(
-				(_, k) => stitches.filter((s) => s.row === 0).reduce((t, s) => t + s.foot[k], 0) / shape.into.filter((_, i) => stitches[i].row === 0).length
+				(_, k) =>
+					stitches.filter((s) => s.row === 0).reduce((t, s) => t + s.foot[k], 0) /
+					shape.into.filter((_, i) => stitches[i].row === 0).length
 			) as Vec;
 			for (let k = -1; k <= 9; k++) {
 				const a = (-k / 8) * 2 * Math.PI;
-				put(0, add(add(add(centre, u, 0.42 * Math.sin(a)), v, 0.42 * Math.cos(a)), w, k * 0.03 - 0.12));
+				put(
+					0,
+					add(add(add(centre, u, 0.42 * Math.sin(a)), v, 0.42 * Math.cos(a)), w, k * 0.03 - 0.12)
+				);
 			}
 		} else put(0, add(add(from, u, -1.6), v, -0.5), add(add(from, u, -0.8), v, -0.35));
 		way = (side) => [add(add(from, v, -0.3), w, side * 0.1)];
@@ -151,11 +179,17 @@ export function strandOf(shape: Shape): Strand {
 					const b = mix(start, from, (c + 1) / count);
 					link(i, a, b, turn, way);
 					marks.pop();
-					way = (side) => [add(add(b, v, -0.26), turn.w, side * 0.1), add(add(b, v, -0.12), turn.w, side * 0.1)];
+					bends.pop();
+					way = (side) => [
+						add(add(b, v, -0.26), turn.w, side * 0.1),
+						add(add(b, v, -0.12), turn.w, side * 0.1)
+					];
 				}
 			}
 		}
-		link(i, from, to, f, way);
+		// Its end bends the way the next loop goes, so it stays under it on a tight round.
+		const same = near(i) && dot(f.u, frames[i + 1].u) > 0;
+		link(i, from, to, f, way, same ? frames[i + 1] : f);
 		const { stitch } = s.made;
 		if (stitch === 'ch') {
 			way = (side) => [add(add(add(to, f.v, -0.3), f.w, side * 0.1), f.u, -0.1)];
@@ -176,69 +210,115 @@ export function strandOf(shape: Shape): Strand {
 		/** A point in this stitch: along from its middle, how far up, and out towards the maker. */
 		const inside =
 			(foot: Vec, top: Vec) =>
-			(x: number, y: number, z: number): Vec =>
-				add(add(add(mix(foot, top, y / tall), f.u, x), f.w, z), f.v, y > tall ? y - tall : 0);
+			(x: number, y: number, z: number): Vec => {
+				const all = add(top, foot, -1);
+				const rise = dot(all, f.v);
+				const t = y / tall;
+				const lean = add(all, f.v, -rise);
+				const at = add(add(foot, f.v, rise * t), lean, straighten(t));
+				return add(add(at, f.u, x), f.w, z);
+			};
+		/** Under where its last loop comes up, so that loop is caught however far the stitch leans. */
+		const top = add(to, f.u, -COLUMN);
 
 		if (stitch === 'slst') {
-			const at = inside(holes[0].at, s.top);
+			const at = inside(holes[0].at, top);
 			put(i, at(-0.3, tall * 0.4, -0.34));
-			way = (side) => [at(share + side * 0.11, 0, -0.3), at(share + side * 0.11, 0, 0.26), at(0.42, tall * 0.7, side * 0.1)];
+			way = (side) => [
+				at(share + side * 0.11, 0, -0.3),
+				at(share + side * 0.11, 0, 0.26),
+				at(0.42, tall * 0.7, side * 0.1)
+			];
 			continue;
 		}
 		const pulls = PULLS[stitch];
 		const many = holes.length;
 		/** How high each pull happens. The last is just under the top. */
 		const level = (p: number) => (tall - 0.12) * (p / pulls);
-		/** Where along the stitch its loops are pulled up. */
-		const col = 0.4;
 		holes.forEach((hole, h) => {
 			const aside = many > 1 ? (h / (many - 1) - 0.5) * 0.3 : 0;
-			const at = inside(hole.at, s.top);
+			const at = inside(hole.at, top);
 			const lift = many > 1 ? -0.24 * (many - 1 - h) : 0;
 			// Round the hook first, for the taller stitches: once for each pull that needs it.
 			for (let k = 0; k < WRAPS[stitch]; k++) {
-				const y = level(pulls - 1 - k + (WRAPS[stitch] === pulls ? 1 : 0) || 1) + lift - 0.05;
-				put(i, at(col - 0.42, y - 0.02, -0.3), at(col - 0.3, y, 0.02), at(col, y, 0.3), at(col + 0.3, y - 0.02, 0.02), at(col + 0.12, y - 0.1, -0.36));
+				const y = level(WRAPS[stitch] - k) + lift - 0.05;
+				put(
+					i,
+					at(COLUMN - 0.42, y - 0.02, -0.3),
+					at(COLUMN - 0.3, y, 0.02),
+					at(COLUMN, y, 0.3),
+					at(COLUMN + 0.3, y - 0.02, 0.02),
+					at(COLUMN + 0.12, y - 0.1, -0.36)
+				);
 			}
 			const x = share + aside;
 			// Through the hole and up as a loop, over, and back out the way it came.
 			const y1 = level(1) + lift - (WRAPS[stitch] ? 0.32 : 0.16);
 			const loop = (y0: number, y: number, deep: boolean) => {
-				const base = deep ? x : col;
+				const base = deep ? x : COLUMN;
 				const low = deep ? 0.11 : 0.1;
-				put(i, at(base - low, y0, deep ? -0.32 : 0), at(base - low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2));
-				put(i, at(col - 0.28, mix([y0, 0, 0], [y, 0, 0], 0.6)[0], 0.3), at(col - 0.3, y, 0.08));
-				put(i, at(col, y - 0.02, -0.28));
-				put(i, at(col + 0.3, y, 0.08), at(col + 0.28, mix([y0, 0, 0], [y, 0, 0], 0.6)[0], 0.3));
-				put(i, at(base + low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2), at(base + low, y0, deep ? -0.32 : 0));
+				put(
+					i,
+					at(base - low, y0, deep ? -0.32 : 0),
+					at(base - low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2)
+				);
+				put(
+					i,
+					at(COLUMN - 0.28, mix([y0, 0, 0], [y, 0, 0], 0.6)[0], 0.3),
+					at(COLUMN - 0.3, y, 0.08)
+				);
+				put(i, at(COLUMN, y - 0.02, -0.28));
+				put(
+					i,
+					at(COLUMN + 0.3, y, 0.08),
+					at(COLUMN + 0.28, mix([y0, 0, 0], [y, 0, 0], 0.6)[0], 0.3)
+				);
+				put(
+					i,
+					at(base + low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2),
+					at(base + low, y0, deep ? -0.32 : 0)
+				);
 			};
 			loop(0, y1, true);
 			for (let p = 1; p < pulls; p++) {
 				// Up the back, and through what's on the hook.
 				const y0 = level(p) - 0.3;
-				put(i, at(col - 0.1, y0 - 0.2, -0.36));
-				loop(y0 + 0.1, level(p + 1) + lift - (WRAPS[stitch] > p || (p === 1 && pulls === 3) ? 0.32 : 0.16), false);
-				put(i, at(col + 0.1, y0 - 0.2, -0.36));
+				put(i, at(COLUMN - 0.1, y0 - 0.2, -0.36));
+				loop(y0 + 0.1, level(p + 1) + lift - (WRAPS[stitch] > p ? 0.32 : 0.16), false);
+				put(i, at(COLUMN + 0.1, y0 - 0.2, -0.36));
 			}
 		});
-		const at = inside(holes.at(-1)!.at, s.top);
+		const at = inside(holes.at(-1)!.at, top);
 		const y = tall - 0.5 - (many - 1) * 0.24 - (stitch === 'hdc' ? 0.18 : 0);
-		way = (side) => [at(col, y, -0.36 + side * 0.02), at(col + 0.05, y + 0.1, side * 0.1)];
+		way = (side) => [at(COLUMN, y, -0.36 + side * 0.02), at(0.2, y + 0.1, side * 0.1)];
 	}
 	// The last loop, and the end pulled through it.
 	{
 		const f = frames[n - 1];
 		const from = joinAfter(n - 1);
-		put(n - 1, ...way(1), add(from, f.v, 0.05), add(add(from, f.v, 0.35), f.u, 0.25), add(add(from, f.v, 0.45), f.u, 0.9));
+		put(
+			n - 1,
+			...way(1),
+			add(from, f.v, 0.05),
+			add(add(from, f.v, 0.35), f.u, 0.25),
+			add(add(from, f.v, 0.45), f.u, 0.9)
+		);
 		marks.push(guide.length);
+		bends.push(guide.length - 1);
 	}
-	const strand = smooth(guide, owner, marks, cuts);
+	const strand = smooth(guide, owner, marks, bends, cuts);
 	settle(strand);
 	return strand;
 }
 
 /** A smooth line through the guide points, with points along it at an even spacing. */
-function smooth(guide: Vec[], owner: number[], marks: number[], cuts: number[]): Strand {
+function smooth(
+	guide: Vec[],
+	owner: number[],
+	marks: number[],
+	bends: number[],
+	cuts: number[]
+): Strand {
 	const points: number[] = [];
 	const stitch: number[] = [];
 	const along: number[] = [];
@@ -293,6 +373,7 @@ function smooth(guide: Vec[], owner: number[], marks: number[], cuts: number[]):
 		points: Float32Array.from(points),
 		stitch: Uint32Array.from(stitch),
 		ends: marks.map((m) => startOf[m] ?? stitch.length),
+		tips: bends.map((b) => startOf[b]),
 		along: Float32Array.from(along),
 		breaks
 	};
@@ -303,8 +384,10 @@ function smooth(guide: Vec[], owner: number[], marks: number[], cuts: number[]):
  * off the yarn it overlaps and held by the yarn either side of it. No push is longer than half the
  * yarn, so a strand can never jump over another and undo a loop.
  */
-export function settle({ points: p, along, breaks }: Strand, turns = 24) {
+export function settle({ points: p, along, breaks }: Strand) {
 	const n = along.length;
+	// A big piece is seen from further off, so it settles for less and a phone isn't kept waiting.
+	const turns = Math.max(6, Math.min(24, Math.round(360000 / n)));
 	const wide = HOLD * 2;
 	const rest = p.slice();
 	const push = new Float32Array(n * 3);

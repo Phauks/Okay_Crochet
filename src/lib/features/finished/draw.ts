@@ -17,10 +17,11 @@ import {
 } from 'three';
 import type { Finished } from '#lib/core/crochet/catalogue/finished.ts';
 import { layOut } from '#lib/core/crochet/shape.ts';
+import { strandOf } from '#lib/core/crochet/strand.ts';
 import type { SavedPattern } from '#lib/core/library/saved.ts';
 import { printedYarns, rowColors } from '../colors/my-colors.ts';
 import { readPattern } from '../library/read-pattern.ts';
-import { poseOf, stitchShape } from '../make/stitch.ts';
+import { yarnMesh } from '../make/yarn-mesh.ts';
 
 /** More than this takes a phone too long, so only the first parts are drawn. */
 const MOST_STITCHES = 6000;
@@ -75,12 +76,12 @@ export function buildFinished(
 	const printed = printedYarns(read);
 	const painted: ((colors: Words['colors']) => void)[] = [];
 	const scene = new Scene();
-	const vee = stitchShape();
 	const blob = new SphereGeometry(1, 10, 8);
 	const material = new MeshStandardMaterial({ roughness: 0.85 });
 	const points: Vector3[] = [];
-	const extras: { dispose: () => void }[] = [vee, blob, material];
+	const extras: { dispose: () => void }[] = [blob, material];
 	let drawn = 0;
+	const all = worked.reduce((n, w) => n + w.rows.reduce((k, r) => k + r.made.length, 0), 0);
 	/** Without a plan for sewing them, parts stand side by side. */
 	let edge = 0;
 
@@ -101,8 +102,7 @@ export function buildFinished(
 			),
 			new Vector3(...(put?.squash ?? [1, 1, 1]))
 		);
-		const mesh = new InstancedMesh(vee, material, count);
-		mesh.frustumCulled = false;
+		const yarn = yarnMesh(strandOf(shape), count, all > 1200 ? 0 : 1, place);
 		// A darker layer just inside, so there's yarn to see between the stitches rather than daylight.
 		const lining = new InstancedMesh(blob, material, count);
 		lining.frustumCulled = false;
@@ -123,21 +123,20 @@ export function buildFinished(
 					)
 				)
 			);
-			mesh.setMatrixAt(k, place.clone().multiply(poseOf(s)));
 			points.push(new Vector3(...s.top).applyMatrix4(place));
 		});
 		painted.push((colors) => {
 			const inks = rowColors(printed[i], colors, i).map((hex) => new Color(hex));
 			const shades = inks.map((ink) => ink.clone().multiplyScalar(0.72));
 			shape.stitches.forEach((s, k) => {
-				mesh.setColorAt(k, inks[s.row]);
+				yarn.ink(k, inks[s.row]);
 				lining.setColorAt(k, shades[s.row]);
 			});
-			for (const { instanceColor } of [mesh, lining])
-				if (instanceColor) instanceColor.needsUpdate = true;
+			yarn.inked();
+			if (lining.instanceColor) lining.instanceColor.needsUpdate = true;
 		});
-		scene.add(mesh, lining);
-		extras.push(mesh, lining);
+		scene.add(yarn.mesh, lining);
+		extras.push(yarn, lining);
 	});
 	const dispose = () => extras.forEach((x) => x.dispose());
 	if (!drawn) {

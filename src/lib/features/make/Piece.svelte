@@ -1,26 +1,28 @@
 <script lang="ts">
-	// The piece in 3D: one V of yarn per stitch, drawn in one call per stitch part.
+	// The piece in 3D: one strand of yarn, laid down as the stitches are made, and the hook.
 	import { T, useTask, useThrelte } from '@threlte/core';
 	import {
 		Color,
 		DirectionalLight,
-		InstancedMesh,
 		Matrix4,
-		MeshStandardMaterial,
 		Object3D,
 		PerspectiveCamera,
+		Quaternion,
 		Vector3
 	} from 'three';
 	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import type { Shape } from '#lib/core/crochet/shape.ts';
 	import { PLAIN_YARN } from '#lib/core/crochet/yarn.ts';
-	import { poseOf, stitchShape } from './stitch.ts';
+	import { frameOf, strandOf } from '#lib/core/crochet/strand.ts';
+	import { hookShape } from './hook.ts';
+	import { yarnMesh } from './yarn-mesh.ts';
 
 	let {
 		shape,
 		made,
 		follow,
 		marks,
+		thread = false,
 		colors,
 		lower = 0,
 		takeOver
@@ -31,6 +33,8 @@
 		made: number;
 		follow: boolean;
 		marks: boolean;
+		/** Colors the yarn from the first of it to the newest, and goes in close, to follow the strand. */
+		thread?: boolean;
 		/** How far down to draw it, as a share of the height, to clear buttons along the top. */
 		lower?: number;
 		takeOver: () => void;
@@ -53,20 +57,36 @@
 	const MORE = new Color('#ffb400');
 	const FEWER = new Color('#7a2bd1');
 
-	const vee = stitchShape();
-	const yarn = new MeshStandardMaterial({ roughness: 0.85 });
-
 	// svelte-ignore state_referenced_locally
 	const stitches = shape.stitches;
 	// svelte-ignore state_referenced_locally
 	const round = shape.round;
-	const mesh = new InstancedMesh(vee, yarn, stitches.length);
-	mesh.frustumCulled = false;
-	const poses = stitches.map(poseOf);
-	const small = new Matrix4();
+	// svelte-ignore state_referenced_locally
+	const strand = strandOf(shape);
+	const yarn = yarnMesh(strand, stitches.length, stitches.length > 400 ? 1 : 2);
 
-	// The hook, pointing into the next stitch.
+	// The hook, held in the loop that's still open.
 	const hook = new Object3D();
+	const steel = hookShape();
+	/** Where the throat goes and how the hook is held, for each number of stitches made. */
+	const holds = stitches.map((s, i) => {
+		const { u, v, w } = frameOf(s);
+		const [along, up, near] = [u, v, w].map((a) => new Vector3(...a));
+		const p = strand.tips[i];
+		const handle = up
+			.clone()
+			.multiplyScalar(0.75)
+			.addScaledVector(near, 0.62)
+			.addScaledVector(along, -0.25)
+			.normalize();
+		const open = along.clone().addScaledVector(handle, -along.dot(handle)).normalize();
+		return {
+			at: new Vector3().fromArray(strand.points, 3 * p).addScaledVector(open, -0.13),
+			turn: new Quaternion().setFromRotationMatrix(
+				new Matrix4().makeBasis(open, handle, open.clone().cross(handle))
+			)
+		};
+	});
 	let grown = 1;
 	let last = -1;
 
@@ -81,24 +101,22 @@
 	controls.enableDamping = true;
 	controls.enablePan = false;
 	// Close enough to see one stitch, but never in among the yarn.
-	controls.minDistance = far * 0.45;
+	// svelte-ignore state_referenced_locally
+	controls.minDistance = Math.min(far * 0.45, shape.radius + 4);
 	controls.maxDistance = far * 2;
 	controls.addEventListener('start', () => takeOver());
 	$effect(() => () => {
 		controls.dispose();
-		vee.dispose();
 		yarn.dispose();
-		mesh.dispose();
+		steel.dispose();
 	});
 
 	$effect(() => {
-		mesh.count = Math.max(0, made);
 		const row = stitches[Math.min(made, stitches.length - 1)].row;
-		for (let i = 0; i < made; i++) {
+		for (let i = 0; i < stitches.length; i++) {
 			const m = stitches[i].made;
 			const ink = inkOf(stitches[i].row);
-			mesh.setMatrixAt(i, poses[i]);
-			mesh.setColorAt(
+			yarn.ink(
 				i,
 				marks && m.kind === 'increase'
 					? MORE
@@ -114,10 +132,10 @@
 		if (next && next.row > 0) {
 			const start = shape.rowStart[next.row - 1];
 			for (let i = start; i < shape.rowStart[next.row]; i++)
-				if (goesInto(made, i)) mesh.setColorAt(i, inkOf(next.row - 1).next);
+				if (goesInto(made, i)) yarn.ink(i, inkOf(next.row - 1).next);
 		}
-		mesh.instanceMatrix.needsUpdate = true;
-		if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+		yarn.inked();
+		yarn.warm(thread);
 		if (made !== last) grown = made > last ? 0 : 1;
 		last = made;
 		invalidate();
@@ -129,6 +147,10 @@
 
 	const want = new Vector3();
 	const centre = new Vector3();
+	const hold = new Vector3();
+	const foot = new Vector3();
+	/** How far off to stand to follow one strand. */
+	const NEAR = 8;
 	/** A long, thin piece can't be seen whole while it's made, so the view travels along it. */
 	// svelte-ignore state_referenced_locally
 	const long = !round && shape.radius > 14;
@@ -138,21 +160,18 @@
 		const top = new Vector3(...s.top);
 		const out = new Vector3(...s.out);
 		const ease = still ? 1 : 1 - Math.exp(-dt * 9);
-		const tip = made < stitches.length ? new Vector3(...s.foot) : top;
+		const from = strand.ends[Math.max(0, made - 1)];
+		if (grown < 1) grown = still ? 1 : Math.min(1, grown + dt * 3.5);
+		yarn.upTo(from + (strand.ends[made] - from) * (made ? grown : 1));
 		hook.visible = made < stitches.length;
-		hook.position.lerp(tip.addScaledVector(out, 0.35), ease);
-		hook.quaternion.setFromUnitVectors(
-			new Vector3(0, 1, 0),
-			out
-				.clone()
-				.add(new Vector3(0.5, 0.35, 0))
-				.normalize()
-		);
-		if (made > 0) {
-			grown = still ? 1 : Math.min(1, grown + dt * 6);
-			small.copy(poses[made - 1]).scale(new Vector3(1, 0.25 + 0.75 * grown, 1));
-			mesh.setMatrixAt(made - 1, small);
-			mesh.instanceMatrix.needsUpdate = true;
+		if (hook.visible) {
+			// In through the stitch below and out again with the yarn.
+			const { at, turn } = holds[made];
+			hold.copy(at);
+			if (made && grown < 1)
+				hold.lerp(foot.set(...stitches[made - 1].foot), Math.sin(Math.PI * grown) * 0.8);
+			hook.position.lerp(hold, still ? 1 : 1 - Math.exp(-dt * 16));
+			hook.quaternion.slerp(turn, ease);
 		}
 		if (follow) {
 			// Round the piece with the hook, then back to look at the whole of it once it's done.
@@ -161,16 +180,18 @@
 				want.copy(out).multiplyScalar(0.8);
 				want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
 			}
+			// Close in on the stitch being made, or back to all of it.
+			const close = thread && made < stitches.length;
 			want.setLength(far);
-			const whole = !long || made >= stitches.length;
+			const whole = !close && (!long || made >= stitches.length);
 			centre.copy(whole ? new Vector3() : top);
 			controls.target.lerp(centre, ease);
-			if (long) want.setLength(whole ? far : 30).add(controls.target);
+			if (long || close) want.setLength(whole ? far : close ? NEAR : 30).add(controls.target);
 			// Round pieces are circled, not cut through, and any zoom eases back out.
 			const away = camera.position.length();
 			const turn = still ? 1 : 1 - Math.exp(-dt * 1.6);
 			camera.position.lerp(want, turn);
-			if (!long) camera.position.setLength(away + (far - away) * turn);
+			if (!long && !close) camera.position.setLength(away + (far - away) * turn);
 		}
 		lamp.position.copy(camera.position);
 		controls.update();
@@ -187,14 +208,9 @@
 <T.HemisphereLight args={['#ffffff', '#c98a94', 1.7]} />
 <T.DirectionalLight position={[6, 14, 9]} intensity={1.8} />
 <T is={lamp} />
-<T is={mesh} />
+<T is={yarn.mesh} />
 <T is={hook}>
-	<T.Mesh position.y={4.2}>
-		<T.CylinderGeometry args={[0.24, 0.17, 8, 16]} />
-		<T.MeshStandardMaterial color="#1f3fd6" roughness={0.3} metalness={0.2} />
-	</T.Mesh>
-	<T.Mesh position.y={0.15}>
-		<T.SphereGeometry args={[0.27, 16, 12]} />
-		<T.MeshStandardMaterial color="#1f3fd6" roughness={0.3} metalness={0.2} />
+	<T.Mesh geometry={steel}>
+		<T.MeshStandardMaterial color="#5b76e8" roughness={0.28} metalness={0.35} />
 	</T.Mesh>
 </T>

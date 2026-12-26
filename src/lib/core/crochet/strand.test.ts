@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { LESSONS } from './lessons.ts';
+import { parsePattern } from './parse.ts';
+import { layOut, type Vec } from './shape.ts';
+import { HOLD, strandOf, type Strand } from './strand.ts';
+import { TOADSTOOL } from './samples.ts';
+import { workPart } from './work.ts';
+
+const made = (text: string) => {
+	const shape = layOut(workPart(parsePattern(text).parts[0]).rows);
+	return { shape, strand: strandOf(shape) };
+};
+const pointAt = (s: Strand, i: number): Vec => [
+	s.points[3 * i],
+	s.points[3 * i + 1],
+	s.points[3 * i + 2]
+];
+const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: Vec, b: Vec): Vec => [
+	a[1] * b[2] - a[2] * b[1],
+	a[2] * b[0] - a[0] * b[2],
+	a[0] * b[1] - a[1] * b[0]
+];
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Which way, if at all, a short length of yarn goes through a triangle. */
+function through(a: Vec, b: Vec, [p, q, r]: [Vec, Vec, Vec]): number {
+	const n = cross(sub(q, p), sub(r, p));
+	const da = dot(sub(a, p), n);
+	const db = dot(sub(b, p), n);
+	if (da > 0 === db > 0) return 0;
+	const t = da / (da - db);
+	const x: Vec = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+	for (const [u, v] of [
+		[p, q],
+		[q, r],
+		[r, p]
+	])
+		if (dot(cross(sub(v, u), sub(x, u)), n) < 0) return 0;
+	return db > da ? 1 : -1;
+}
+
+/** How often the yarn from one point to another goes in and out of the loop between two others. */
+function goesThrough(s: Strand, loop: [number, number], yarn: [number, number]) {
+	const ring: Vec[] = [];
+	for (let i = loop[0]; i <= loop[1]; i++) ring.push(pointAt(s, i));
+	const middle = [0, 1, 2].map((k) => ring.reduce((n, p) => n + p[k], 0) / ring.length) as Vec;
+	const ways = { in: 0, out: 0 };
+	for (let i = yarn[0]; i < yarn[1]; i++)
+		ring.forEach((p, k) => {
+			const w = through(pointAt(s, i), pointAt(s, i + 1), [middle, p, ring[(k + 1) % ring.length]]);
+			if (w > 0) ways.in++;
+			if (w < 0) ways.out++;
+		});
+	return ways;
+}
+
+/** The points this far along the yarn either side of another. */
+function around(s: Strand, i: number, reach: number): [number, number] {
+	let a = i;
+	let b = i;
+	while (a > 0 && s.along[i] - s.along[a] < reach) a--;
+	while (b < s.along.length - 1 && s.along[b] - s.along[i] < reach) b++;
+	return [a, b];
+}
+
+const flat = (stitch: string, from: string, turn: string) =>
+	`Ch 8.\nRow 1: ${stitch} in ${from} ch from hook and in each ch across, turn.\nRow 2: ${turn}, ${stitch} in each st across, turn.\nRow 3: ${turn}, ${stitch} in each st across.`;
+const PIECES: [name: string, text: string][] = [
+	['chains', 'Ch 10.'],
+	['single crochet', flat('sc', '2nd', 'Ch 1')],
+	['half double crochet', flat('hdc', '3rd', 'Ch 2 (does not count as a st)')],
+	['double crochet', flat('dc', '4th', 'Ch 3 (does not count as a st)')],
+	['treble crochet', flat('tr', '5th', 'Ch 4 (does not count as a st)')],
+	['a ball', 'Rnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: sc in each st around (12)'],
+	...LESSONS.map((l): [string, string] => [l.name, l.practice]),
+	['a toadstool', TOADSTOOL]
+];
+
+describe('the strand', () => {
+	it.each(PIECES)('pulls every loop through the one before it: %s', (_, text) => {
+		const { shape, strand } = made(text);
+		const { tips } = strand;
+		const missed: number[] = [];
+		for (let i = 0; i + 1 < shape.stitches.length; i++) {
+			// At the end of a row there are chains in between.
+			if (shape.stitches[i].row !== shape.stitches[i + 1].row) continue;
+			const loop = around(strand, tips[i], 0.8);
+			const ways = goesThrough(strand, loop, [loop[1] + 1, around(strand, tips[i + 1], 2.3)[1]]);
+			if (ways.in !== ways.out || !ways.in) missed.push(i);
+		}
+		if (missed.length)
+				'MISS',
+				missed.length,
+				shape.stitches.length,
+				missed
+					.map(
+						(i) =>
+							shape.stitches[i].made.stitch + shape.stitches[i].made.kind + shape.stitches[i].row
+					)
+					.join(' ')
+			);
+		expect(missed).toEqual([]);
+	});
+
+	it.each(LESSONS.map((l) => [l.name, l.practice] as const))(
+		'is one length with no gaps, however it turns: %s',
+		(_, text) => {
+			const { shape, strand } = made(text);
+			expect(strand.ends).toHaveLength(shape.stitches.length + 1);
+			expect(strand.ends).toEqual(strand.ends.toSorted((a, b) => a - b));
+			expect(strand.points.every(Number.isFinite)).toBe(true);
+			expect(strand.breaks).toEqual([]);
+			let widest = 0;
+			for (let i = 1; i < strand.along.length; i++)
+				widest = Math.max(widest, strand.along[i] - strand.along[i - 1]);
+			expect(widest).toBeLessThan(HOLD * 4);
+		}
+	);
+
+	// A crocheter unravelled 4 inch swatches and measured the yarn: craftywithashy.com, "What
+	// Crochet Stitch Uses the Least Yarn". Both 3 inch tails are taken off.
+	it.each([
+		['sc', '2nd', 'Ch 1', 13, 13, 479],
+		['hdc', '3rd', 'Ch 2 (does not count as a st)', 14, 8, 421],
+		['dc', '4th', 'Ch 3 (does not count as a st)', 15, 6, 395],
+		['tr', '5th', 'Ch 4 (does not count as a st)', 16, 4, 395]
+	])(
+		'uses about as much yarn as a real swatch of %s',
+		(stitch, from, turn, chain, rows, inches) => {
+			const { strand } = made(
+				`Ch ${chain}.\nRow 1: ${stitch} in ${from} ch from hook and in each ch across, turn.\n` +
+					`Rows 2-${rows}: ${turn}, ${stitch} in each st across, turn.`
+			);
+			const ratio = (strand.along.at(-1)! * (4 / 12)) / (inches - 6);
+			expect(ratio).toBeGreaterThan(0.8);
+			expect(ratio).toBeLessThan(1.15);
+		}
+	);
+});
