@@ -3,6 +3,7 @@
 	// ready, and stays where the device can't draw in 3D.
 	import { FINISHED } from '#lib/core/crochet/catalogue/own.ts';
 	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+	import { untrack } from 'svelte';
 	import type { Entry } from '#lib/core/library/entry.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import Finished from './Finished.svelte';
@@ -27,7 +28,8 @@
 
 	$effect(() => {
 		if (!text || !box) return;
-		const words = { text, terms };
+		// New colors are painted on below, so the view stays as it was turned.
+		const words = { text, terms, colors: untrack(() => saved?.colors) };
 		const finished = plan ? FINISHED[plan] : undefined;
 		const holder = box;
 		// A fresh canvas each time, because one that has been let go can't be drawn on again.
@@ -51,6 +53,7 @@
 					}
 				});
 				if (!mine) canvas.remove();
+				else if (saved?.colors !== words.colors) mine.paint(saved?.colors);
 			})
 			.catch((error) => {
 				console.warn(error);
@@ -63,6 +66,11 @@
 			turning = undefined;
 			canvas.remove();
 		};
+	});
+	const colors = $derived(saved?.colors);
+	$effect(() => {
+		void colors;
+		untrack(() => turning?.paint(colors));
 	});
 	$effect(() => {
 		// Reads `live` so that a new canvas is named too.

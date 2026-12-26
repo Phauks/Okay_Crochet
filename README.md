@@ -10,6 +10,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Making works like a music player.** Play shows a round being made and the skip buttons, slider and list look around. One press says a round is done, because hands are full of yarn in between. The screen stays on.
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
+- **Any yarn can be any color**, for the whole pattern, one part, or from any round on, whatever the pattern says. The choice is kept beside the pattern's words, never in them.
 - **Plain English or abbreviations**, switched anywhere. Both are worked out from the same data.
 - **Links go through this app's own Worker** (`worker/link.ts`), because a browser may not read another site. It passes the page along and keeps nothing; the pattern is found on the device.
 - **It works offline** once it has been opened. The photo and PDF reader (about 8 MB) is stored the first time it's used.
@@ -17,13 +18,13 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 ```
 src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
   reading/               photos and words on a page back into lines, for any craft
-  library/               a saved pattern, and the file that holds a copy of them all
+  library/               a saved pattern, your colors for it, and the file that holds a copy of them all
   crochet/               everything that knows crochet
     parse.ts             written instructions to data (US and UK terms)
     work.ts              works each stitch and checks the counts
     english.ts           data to plain English
     shape.ts             where every stitch sits in 3D
-    yarn.ts              the colour to draw a yarn, from the pattern's words for it
+    yarn.ts              which yarn each row is in, and the colour to draw it, from the pattern's words
     catalogue/           the patterns that come with the app, and links to free ones elsewhere
     lessons.ts           how to make each stitch and simple fabric, with a practice piece
 src/lib/features/        the screens

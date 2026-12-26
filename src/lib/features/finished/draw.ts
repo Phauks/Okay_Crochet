@@ -17,8 +17,8 @@ import {
 } from 'three';
 import type { Finished } from '#lib/core/crochet/catalogue/finished.ts';
 import { layOut } from '#lib/core/crochet/shape.ts';
-import { yarnColour } from '#lib/core/crochet/yarn.ts';
 import type { SavedPattern } from '#lib/core/library/saved.ts';
+import { printedYarns, rowColors } from '../colors/my-colors.ts';
 import { readPattern } from '../library/read-pattern.ts';
 import { poseOf, stitchShape } from '../make/stitch.ts';
 
@@ -26,7 +26,7 @@ import { poseOf, stitchShape } from '../make/stitch.ts';
 const MOST_STITCHES = 6000;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
-export type Words = Pick<SavedPattern, 'text' | 'terms'>;
+export type Words = Pick<SavedPattern, 'text' | 'terms' | 'colors'>;
 export interface Built {
 	scene: Scene;
 	camera: PerspectiveCamera;
@@ -34,6 +34,8 @@ export interface Built {
 	middle: Vector3;
 	/** The light that goes wherever the camera does. */
 	lamp: DirectionalLight;
+	/** Draws the yarn in other colors, without building it again. */
+	paint: (colors: Words['colors']) => void;
 	dispose: () => void;
 }
 
@@ -66,7 +68,10 @@ export function buildFinished(
 	words: Words,
 	{ parts: puts, beads = [], from = [0.3, 0.45, 1] }: Finished = {}
 ): Built | undefined {
-	const { pattern, worked } = readPattern(words);
+	const read = readPattern(words);
+	const { worked } = read;
+	const printed = printedYarns(read);
+	const painted: ((colors: Words['colors']) => void)[] = [];
 	const scene = new Scene();
 	const vee = stitchShape();
 	const blob = new SphereGeometry(1, 10, 8);
@@ -95,11 +100,9 @@ export function buildFinished(
 		);
 		const mesh = new InstancedMesh(vee, material, count);
 		mesh.frustumCulled = false;
-		const colour = new Color(yarnColour(pattern.parts[i].lines.find((l) => l.yarn)?.yarn?.colour));
 		// A darker layer just inside, so there's yarn to see between the stitches rather than daylight.
 		const lining = new InstancedMesh(blob, material, count);
 		lining.frustumCulled = false;
-		const shade = colour.clone().multiplyScalar(0.72);
 		shape.stitches.forEach((s, k) => {
 			const out = new Vector3(...s.out);
 			const middle = new Vector3(...s.top).add(new Vector3(...s.foot)).multiplyScalar(0.5);
@@ -117,10 +120,18 @@ export function buildFinished(
 					)
 				)
 			);
-			lining.setColorAt(k, shade);
 			mesh.setMatrixAt(k, place.clone().multiply(poseOf(s)));
-			mesh.setColorAt(k, colour);
 			points.push(new Vector3(...s.top).applyMatrix4(place));
+		});
+		painted.push((colors) => {
+			const inks = rowColors(printed[i], colors, i).map((hex) => new Color(hex));
+			const shades = inks.map((ink) => ink.clone().multiplyScalar(0.72));
+			shape.stitches.forEach((s, k) => {
+				mesh.setColorAt(k, inks[s.row]);
+				lining.setColorAt(k, shades[s.row]);
+			});
+			for (const { instanceColor } of [mesh, lining])
+				if (instanceColor) instanceColor.needsUpdate = true;
 		});
 		scene.add(mesh, lining);
 		extras.push(mesh, lining);
@@ -130,6 +141,8 @@ export function buildFinished(
 		dispose();
 		return undefined;
 	}
+	const paint: Built['paint'] = (colors) => painted.forEach((p) => p(colors));
+	paint(words.colors);
 	const ball = new SphereGeometry(1, 24, 16);
 	extras.push(ball);
 	for (const { at, size: r, colour } of beads) {
@@ -150,7 +163,7 @@ export function buildFinished(
 	sun.position.set(6, 14, 9);
 	scene.add(lamp, sun, new HemisphereLight('#ffffff', '#c98a94', 1.7));
 
-	return { scene, camera, middle, lamp, dispose };
+	return { scene, camera, middle, lamp, paint, dispose };
 }
 
 /** Backs the camera off until every point is in view, and centres what it sees. Gives the point to turn about. */

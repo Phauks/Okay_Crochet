@@ -13,13 +13,17 @@
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
 	import { stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
-	import { yarnColour } from '#lib/core/crochet/yarn.ts';
+	import { shadeName } from '#lib/core/crochet/yarn.ts';
 	import type { Pattern } from '#lib/core/crochet/pattern.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
 	import { shortBefore, shortStitch } from '#lib/core/crochet/short.ts';
 	import type { Worked } from '#lib/core/crochet/work.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import Dot from '../colors/Dot.svelte';
+	import { printedYarns, rowColors, withRows, withYarnEverywhere } from '../colors/my-colors.ts';
+	import PickColor from '../colors/PickColor.svelte';
 	import EditLine from '../edit/EditLine.svelte';
+	import { library } from '../library/library.svelte.ts';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
 	import Piece from './Piece.svelte';
@@ -53,7 +57,11 @@
 	const rows = worked[part].rows;
 	// svelte-ignore state_referenced_locally
 	const making = pattern.parts[part];
-	const yarn = yarnColour(making.lines.find((l) => l.yarn)?.yarn?.colour);
+	// svelte-ignore state_referenced_locally
+	const printed = printedYarns({ pattern, worked });
+	// svelte-ignore state_referenced_locally
+	const yarns = printed[part];
+	const colors = $derived(rowColors(yarns, saved?.colors, part));
 	const shape = layOut(rows);
 	const total = shape.stitches.length;
 	const steps = stepsOf(making, rows);
@@ -68,6 +76,8 @@
 	let marks = $state(false);
 	/** The line being changed, or -1. */
 	let editing = $state(-1);
+	/** Choosing a yarn color for this step. */
+	let picking = $state(false);
 	/** Showing this step a stitch at a time. Practising a stitch starts that way. */
 	// svelte-ignore state_referenced_locally
 	let open = $state(!saved);
@@ -104,6 +114,54 @@
 	/** The next part with anything to make, or -1 after the last. */
 	const after = $derived(worked.findIndex((w, i) => i > part && w.rows.length > 0));
 	const name = $derived(sayPart(making));
+
+	/** This step's yarn, as the pattern has it and as it's being made. */
+	const yarn = $derived(yarns[step.rows.at(-1)!]);
+	const color = $derived(colors[step.rows.at(-1)!]);
+	const shade = $derived(color === yarn.hex && yarn.said ? yarn.said : shadeName(color));
+	/** Someone's own colors meet here, so the pattern won't have said to change. */
+	const swap = $derived.by(() => {
+		const r = step.rows[0];
+		return (
+			r > 0 &&
+			colors[r] !== colors[r - 1] &&
+			(colors[r] !== yarns[r].hex || colors[r - 1] !== yarns[r - 1].hex)
+		);
+	});
+	/** A joined round changes yarn at the join, and anything else in its last stitch. */
+	const joined = $derived.by(() => {
+		const last = rows[step.rows[0] - 1];
+		return last?.kind === 'round' && making.lines[last.line].join;
+	});
+	/** Where a new color can go, from here on first, because yarn stays the same until it's changed. */
+	const places = $derived.by(() => {
+		const span = (from: number, to?: number) => steps.slice(from, to).flatMap((s) => s.rows);
+		const here = nameOf(step).toLowerCase();
+		const last = on === steps.length - 1;
+		const inRows = (rows: number[]) => (hex: string) =>
+			withRows(saved?.colors, printed, part, rows, hex);
+		return [
+			...(on > 0 && !last
+				? [{ words: `From ${here} to the end of this part`, colored: inRows(span(on)) }]
+				: []),
+			...(steps.length > 1 ? [{ words: `Only ${here}`, colored: inRows(span(on, on + 1)) }] : []),
+			{ words: `All of ${name}`, colored: inRows(span(0)) },
+			...(printed.some((p, i) => i !== part && p.some((y) => y.code === yarn.code))
+				? [
+						{
+							words: yarn.code
+								? `Everywhere the pattern uses ${yarn.said ? `${yarn.said} (${yarn.code})` : yarn.code}`
+								: "Everywhere the pattern doesn't name a yarn",
+							colored: (hex: string) => withYarnEverywhere(saved?.colors, printed, yarn, hex)
+						}
+					]
+				: [])
+		];
+	});
+
+	function recolor(hex: string, place: number) {
+		if (saved) library.change(saved.id, { colors: places[place].colored(hex) });
+	}
 
 	const past = (i: number) => i < mine || done;
 	const nameOf = (s: OneStep) =>
@@ -215,7 +273,7 @@
 		playing = true;
 	}
 	function keys(e: KeyboardEvent) {
-		if (editing >= 0 || sewing) return;
+		if (editing >= 0 || picking || sewing) return;
 		const { target } = e;
 		if (target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(target.tagName)) return;
 		if (e.key === ' ' && target instanceof HTMLElement && /^(BUTTON|A)$/.test(target.tagName))
@@ -238,7 +296,7 @@
 				made={step.start + into}
 				{follow}
 				{marks}
-				{yarn}
+				{colors}
 				lower={0.08}
 				takeOver={() => (follow = false)}
 			/>
@@ -302,6 +360,20 @@
 									<p class="soft">{sayAfter(making, rows)}</p>
 								{/if}
 								<p class="soft">Pattern: {making.lines[s.line].source}</p>
+								{#if color !== yarn.hex}
+									<p class="mine">
+										Your yarn: {shade ?? 'your own color'}{yarn.said
+											? `, where the pattern says ${yarn.said}`
+											: ''}
+									</p>
+								{/if}
+								{#if swap}
+									<p class="soft">
+										{joined
+											? 'To change color, finish the round before in the old yarn, then join it by pulling the new yarn through.'
+											: 'To change color, stop before the last pull through of the stitch before this, and do that pull with the new yarn.'}
+									</p>
+								{/if}
 								<div class="row">
 									<button aria-expanded={open} onclick={unfold}>
 										{open ? 'Hide the stitches' : 'Stitch by stitch'}
@@ -309,6 +381,9 @@
 									{#if saved}
 										<button onclick={() => ((playing = false), (editing = s.line))}>
 											Change this line
+										</button>
+										<button class="color" onclick={() => ((playing = false), (picking = true))}>
+											<Dot hex={color} />Yarn color
 										</button>
 									{/if}
 								</div>
@@ -461,6 +536,16 @@
 
 {#if saved && editing >= 0}
 	<EditLine {saved} {part} line={editing} close={() => (editing = -1)} />
+{/if}
+
+{#if saved && picking}
+	<PickColor
+		{yarn}
+		now={color}
+		places={places.map((p) => p.words)}
+		choose={recolor}
+		close={() => (picking = false)}
+	/>
 {/if}
 
 <style>
@@ -634,6 +719,15 @@
 	article button:not(:global([aria-pressed='true'])),
 	article :global([role='group'] button:not([aria-pressed='true'])) {
 		background: var(--ground);
+	}
+	article .mine {
+		margin-top: 0.4rem;
+		font-weight: 700;
+	}
+	.color {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 	}
 	.row {
 		margin: 0.6rem 0 0.5rem;

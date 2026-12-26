@@ -10,6 +10,7 @@ const STEP = Math.PI / 12;
 
 export interface Turning {
 	reset: () => void;
+	paint: (colors: Words['colors']) => void;
 	stop: () => void;
 }
 
@@ -80,6 +81,10 @@ export function turnFinished(
 
 	return {
 		reset: () => controls.reset(),
+		paint(colors) {
+			built.paint(colors);
+			draw();
+		},
 		stop() {
 			size.disconnect();
 			canvas.removeEventListener('keydown', press);

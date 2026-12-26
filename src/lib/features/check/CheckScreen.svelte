@@ -9,6 +9,7 @@
 	import { library } from '../library/library.svelte.ts';
 	import { changed, progress, readPattern, withLine, type Spot } from '../library/read-pattern.ts';
 	import { fileName, saveFile } from '../library/save-file.ts';
+	import YarnColors from '../colors/YarnColors.svelte';
 	import Categories from '../library/Categories.svelte';
 	import Heart from '../library/Heart.svelte';
 	import Turn from '../finished/Turn.svelte';
@@ -177,6 +178,7 @@
 				</a>
 			</p>
 		{/if}
+		{#if some}<YarnColors {saved} {read} />{/if}
 		{#if pattern.notes.length}
 			<h2>Before you start</h2>
 			{#each pattern.notes as note, i (i)}

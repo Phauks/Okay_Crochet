@@ -3,6 +3,8 @@
  * The plain English and the 3D piece are worked out from the words each time, so they always
  * match them. `craft` says which reader the words need; crochet is the only one so far.
  */
+import { tidyColors, type Colors } from './colors.ts';
+
 export const FORMAT = 1;
 export type Craft = 'crochet';
 
@@ -30,6 +32,8 @@ export interface SavedPattern {
 	groups?: string[];
 	/** Which of the app's own list it was saved from. */
 	from?: string;
+	/** Yarn colors chosen instead of the pattern's. */
+	colors?: Colors;
 }
 
 /** A category as typed, tidied, or an empty string. */
@@ -78,6 +82,7 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 	if (typeof id !== 'string' || !id || typeof name !== 'string' || typeof text !== 'string')
 		return undefined;
 	if (terms !== 'US' && terms !== 'UK') return undefined;
+	const colors = tidyColors(p.colors);
 	return {
 		format: FORMAT,
 		id,
@@ -96,6 +101,7 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 		...(Array.isArray(p.groups) && {
 			groups: [...new Set(p.groups.map(groupName).filter(Boolean))]
 		}),
-		...(typeof p.from === 'string' && p.from && { from: p.from })
+		...(typeof p.from === 'string' && p.from && { from: p.from }),
+		...(colors && { colors })
 	};
 }
