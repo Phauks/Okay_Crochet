@@ -16,6 +16,6 @@
 
 <style>
 	div {
-		padding: 0 0 var(--bar) var(--side);
+		padding: var(--head) env(safe-area-inset-right, 0px) var(--bar) var(--side);
 	}
 </style>

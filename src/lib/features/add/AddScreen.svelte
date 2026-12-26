@@ -97,19 +97,34 @@
 			<button class="main camera" disabled={busy} onclick={() => pushState('', { camera: true })}>
 				Take photos
 			</button>
-			<label class="file" aria-disabled={busy}>
-				{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos or a PDF'}
-				<input
-					id="file"
-					type="file"
-					multiple
-					accept="image/*,application/pdf"
-					disabled={busy}
-					onchange={pick}
-				/>
-			</label>
+			<!-- Two choices, because asking for PDFs as well as pictures seems to open Android's file
+				browser rather than its photo picker, which is where Google Photos is. -->
+			<div class="files">
+				<label class="file" aria-disabled={busy}>
+					{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos'}
+					<input
+						id="photos"
+						type="file"
+						multiple
+						accept="image/*"
+						disabled={busy}
+						onchange={pick}
+					/>
+				</label>
+				<label class="file" aria-disabled={busy}>
+					Choose files
+					<input
+						id="file"
+						type="file"
+						multiple
+						accept="application/pdf,image/*"
+						disabled={busy}
+						onchange={pick}
+					/>
+				</label>
+			</div>
 			<p role="status">
-				{failed || 'Photos and files are read on this device and never uploaded.'}
+				{failed || 'Files can be PDFs or pictures. They all stay on this device.'}
 			</p>
 			<h3>Or point to a web page</h3>
 			<form onsubmit={follow}>
@@ -204,7 +219,14 @@
 		margin-bottom: 0.5rem;
 		font-size: 1.15rem;
 	}
+	.files {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+		margin-bottom: 0.5rem;
+	}
 	.file {
+		text-align: center;
 		display: grid;
 		place-items: center;
 		min-height: 3.75rem;

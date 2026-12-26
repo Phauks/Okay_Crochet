@@ -66,10 +66,11 @@
 </main>
 
 <style>
+	/* The piece stays put, and everything about it scrolls on its own beside or below. */
 	main {
-		min-height: var(--tall);
+		height: var(--tall);
 		display: grid;
-		grid-template-rows: 38dvh auto;
+		grid-template: 40% minmax(0, 1fr) / 100%;
 	}
 	.stage {
 		position: relative;
@@ -99,6 +100,8 @@
 		color: var(--soft);
 	}
 	section {
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: 1.25rem max(1rem, 3vw) 2rem;
 		max-width: 46rem;
 		width: 100%;
@@ -133,13 +136,11 @@
 		font: inherit;
 		color: var(--soft);
 	}
-	@media (min-width: 64rem) {
+	@media (min-width: 64rem), (orientation: landscape) and (max-height: 34rem) {
 		main {
-			height: var(--tall);
 			grid-template: 100% / 1.25fr 1fr;
 		}
 		section {
-			overflow-y: auto;
 			padding: 2rem;
 		}
 	}

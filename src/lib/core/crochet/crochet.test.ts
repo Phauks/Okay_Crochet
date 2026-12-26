@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sayBefore, sayLine, sayPart } from './english.ts';
+import { sayBefore, sayPart } from './english.ts';
 import { layOut } from './shape.ts';
 import { parseLine, parsePattern } from './parse.ts';
 import { workPart } from './work.ts';
@@ -187,22 +187,6 @@ describe('the count check', () => {
 		});
 		console.log(`misread digits caught: ${caught} of ${tried}`);
 		expect(caught / tried).toBeGreaterThan(0.9);
-	});
-});
-
-describe('plain English', () => {
-	it('says a repeat', () => {
-		const p = parsePattern(TOADSTOOL).parts[0];
-		const w = workPart(p);
-		const i = p.lines.findIndex((l) => l.from === 4);
-		expect(
-			sayLine(
-				p.lines[i],
-				w.rows.filter((r) => r.line === i)
-			)
-		).toBe(
-			"Do this 6 times: 1 single crochet in each of the next 2 stitches, then 2 single crochets in the next stitch. You'll have 24 stitches, 6 more than before."
-		);
 	});
 });
 

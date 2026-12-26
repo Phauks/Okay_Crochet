@@ -5,10 +5,13 @@
 @import '@fontsource/atkinson-hyperlegible-next/latin-700.css';
 
 :root {
+	/* Kept clear of the phone's own gesture bar and camera notch. */
 	/* The tabs along the bottom, or the sidebar on a wide screen, and the height left for a screen. */
-	--bar: 3.75rem;
-	--side: 0rem;
-	--tall: calc(100dvh - var(--bar));
+	--foot: env(safe-area-inset-bottom, 0px);
+	--bar: calc(3.75rem + var(--foot));
+	--side: env(safe-area-inset-left, 0px);
+	--head: env(safe-area-inset-top, 0px);
+	--tall: calc(100dvh - var(--bar) - var(--head));
 	color-scheme: light dark;
 	--stage: light-dark(#f9c9cf, #45152a);
 	--ground: light-dark(#fff, #210c16);
@@ -24,7 +27,7 @@
 @media (min-width: 60rem) {
 	:root {
 		--bar: 0rem;
-		--side: 12rem;
+		--side: calc(12rem + env(safe-area-inset-left, 0px));
 	}
 }
 * {

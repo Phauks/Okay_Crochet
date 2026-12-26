@@ -1,15 +1,9 @@
-/** Says a line of a pattern the way a patient friend would. Worked out from the data. */
-import type { Action, Line, Made, MadeRow, Part, Pattern, Step, Stitch } from './pattern.ts';
+/** Says what to do at each stitch, the way a patient friend would. Whole lines are said in `exact.ts`. */
+import { sayLine, sayNote } from './exact.ts';
+import type { Terms } from './parse.ts';
+import type { Line, Made, MadeRow, Part, Pattern, Stitch } from './pattern.ts';
+import { STITCH_NAMES } from './stitch-names.ts';
 import type { Worked } from './work.ts';
-
-export const STITCH_NAMES: Record<Stitch, [one: string, many: string]> = {
-	ch: ['chain', 'chains'],
-	slst: ['slip stitch', 'slip stitches'],
-	sc: ['single crochet', 'single crochets'],
-	hdc: ['half double crochet', 'half double crochets'],
-	dc: ['double crochet', 'double crochets'],
-	tr: ['treble crochet', 'treble crochets']
-};
 
 export const HOW_TO: Record<Stitch, string[]> = {
 	ch: ['Wrap the yarn over the hook.', 'Pull it through the loop on the hook.'],
@@ -48,115 +42,7 @@ export const TOGETHER: string[] = [
 ];
 
 const some = (n: number, s: Stitch) => `${n} ${STITCH_NAMES[s][n === 1 ? 0 : 1]}`;
-const list = (parts: string[]) =>
-	parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')}, then ${parts.at(-1)}`;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function sayAct(act: Action, times: number | 'each'): string {
-	if (act.stitch === 'skip')
-		return times === 1 ? 'skip the next stitch' : `skip the next ${times} stitches`;
-	if (act.standsFor)
-		return `make a starting chain, which counts as the first ${STITCH_NAMES[act.standsFor][0]}`;
-	if (act.stitch === 'ch') return `make ${some(times as number, 'ch')}`;
-	const name = STITCH_NAMES[act.stitch];
-	if (act.same) return `${some(times as number, act.stitch)} in that same stitch`;
-	if (act.over > 1)
-		return times === 1
-			? `join the next ${act.over} stitches into 1 with ${name[0]}`
-			: `join ${act.over} stitches into 1 with ${name[0]}, ${times} times`;
-	if (act.make > 1) {
-		const what = `${some(act.make, act.stitch)} in`;
-		return times === 'each'
-			? `${what} every stitch`
-			: times === 1
-				? `${what} the next stitch`
-				: `${what} each of the next ${times} stitches`;
-	}
-	return times === 'each'
-		? `1 ${name[0]} in every stitch`
-		: times === 1
-			? `1 ${name[0]} in the next stitch`
-			: `1 ${name[0]} in each of the next ${times} stitches`;
-}
-
-function saySteps(steps: readonly Step[], ring: boolean): string {
-	return list(
-		steps.map((s) => {
-			if ('act' in s) {
-				if (ring && !s.act.standsFor)
-					return `${some(s.times === 'each' ? 1 : s.times, s.act.stitch as Stitch)} into it`;
-				return sayAct(s.act, s.times);
-			}
-			const body = saySteps(s.group, ring);
-			if (s.times === 'to-end')
-				return `repeat this until ${s.leave ? `there are ${s.leave} left` : 'the end'}: ${body}`;
-			return `do this ${s.times} times: ${body}`;
-		})
-	);
-}
-
-/** One line as whole sentences. `rows` are the rows it makes. */
-export function sayLine(line: Line, rows: readonly MadeRow[]): string {
-	if (line.kind === 'note') return line.source;
-	const word = line.kind === 'round' ? 'round' : 'row';
-	const count = rows.at(-1)?.made.length;
-	const out: string[] = [];
-	if (line.kind === 'chain')
-		return `Make ${some(count ?? 0, 'ch')}. This is the edge everything grows from.`;
-	if (line.copies)
-		out.push(
-			`Work ${word} ${line.copies.join(` and ${word} `)} again, in turn, until you've finished ${word} ${line.to}.`
-		);
-	else {
-		if (line.yarn) out.push(`Use ${sayYarn(line.yarn)}.`);
-		if (line.start === 'ring')
-			out.push(
-				!line.ring
-					? `Make a magic ring and work ${saySteps(line.steps, true)}.`
-					: line.ring.joined
-						? `Make ${some(line.ring.chain, 'ch')} and slip stitch into the first one to form a ring.${line.turningChain ? ` Make ${some(line.turningChain, 'ch')} to get up to height.` : ''} Work ${saySteps(line.steps, true)}.`
-						: `Make ${some(line.ring.chain, 'ch')}. Work ${saySteps(line.steps, true).replace('into it', 'into the one 2nd from the hook')}.`
-			);
-		else {
-			if (line.chain) out.push(`Make ${some(line.chain, 'ch')}.`);
-			if (line.turningChain)
-				out.push(
-					`Make ${some(line.turningChain, 'ch')} to get up to height. ${line.turningChain === 1 ? "It doesn't" : "They don't"} count as a stitch.`
-				);
-			if (line.start === 'chain' && line.skipFirst)
-				out.push(
-					`Skip the ${line.skipFirst === 1 ? 'chain' : `${line.skipFirst} chains`} nearest the hook.`
-				);
-			out.push(`${upper(saySteps(line.steps, false))}.`);
-			if (line.back)
-				out.push(
-					`Now carry on round the end and back along the other side of the chain: ${saySteps(line.back, false)}.`
-				);
-			for (const s of line.strands ?? [])
-				out.push(
-					`Then make ${s.chain} more chains, skip the ${s.skipFirst === 1 ? 'one' : s.skipFirst} nearest the hook, and work ${saySteps(s.steps, false)}.`
-				);
-		}
-		if (line.join) out.push('Close the round with a slip stitch into the first stitch.');
-		if (line.to > line.from)
-			out.push(`Do the same for ${line.to - line.from + 1} ${word}s in all.`);
-	}
-	if (count !== undefined && !line.strands) {
-		const change = count - (rows[0]?.below ?? 0);
-		const same = line.start === 'previous' && change === 0;
-		out.push(
-			same
-				? `You still have ${count} stitches.`
-				: line.start === 'previous'
-					? `You'll have ${count} stitches, ${Math.abs(change)} ${change > 0 ? 'more' : 'fewer'} than before.`
-					: `You'll have ${count} stitches.`
-		);
-	}
-	if (line.faint)
-		out.push('The printed count is too faint to read, but the next round agrees with this one.');
-	if (line.turn) out.push('Turn your work around.');
-	return out.join(' ');
-}
 
 export const sayYarn = (y: NonNullable<Line['yarn']>) =>
 	y.colour ? `the ${y.colour} yarn (${y.code})` : `yarn ${y.code}`;
@@ -198,7 +84,13 @@ export function sayAfter(part: Part, rows: readonly MadeRow[]): string {
 		.slice(last.line + 1)
 		.flatMap((l) => (l.kind === 'note' ? [l.source] : []));
 	return [
-		...(line.join ? ['Slip stitch into the first stitch to close the round.'] : []),
+		...(line.join
+			? [
+					line.kind === 'round'
+						? 'Slip stitch into the first stitch to close the round.'
+						: 'Join with a slip stitch.'
+				]
+			: []),
 		...line.notes,
 		...(notes.length || line.notes.length ? notes : ['Fasten off and weave in the end.'])
 	].join(' ');
@@ -229,30 +121,31 @@ export function sayPattern(
 	name: string,
 	pattern: Pattern,
 	worked: readonly Worked[],
-	say?: typeof sayLine
+	terms: Terms = 'US',
+	say?: (line: Line, rows: readonly MadeRow[]) => string
 ): string {
-	const out = [name, ...pattern.notes.flatMap((n) => ['', n])];
+	const out = [name, ...pattern.notes.flatMap((n) => ['', say ? n : sayNote(n, terms)])];
 	pattern.parts.forEach((part, p) => {
 		if (part.copy && part.copy.at > 1) return;
 		out.push('', sayPart({ name: part.name }) + (part.copy ? ` (make ${part.copy.of})` : ''), '');
 		part.lines.forEach((line, i) => {
 			const rows = worked[p].rows.filter((r) => r.line === i);
 			const wrong = worked[p].problems.find((x) => x.line === i);
-			const word = line.kind === 'round' ? 'Round' : 'Row';
-			const label =
-				line.kind === 'round' || line.kind === 'row'
-					? line.to > line.from
-						? `${word}s ${line.from} to ${line.to}: `
-						: `${word} ${line.from}: `
-					: '';
 			out.push(
 				wrong
 					? `${line.source} (Check this line: ${wrong.text})`
-					: `${say ? say(line, rows) : label + sayLine(line, rows)}${line.kind !== 'note' && line.notes.length ? ` ${line.notes.join(' ')}` : ''}`
+					: say
+						? [say(line, rows), ...(line.kind === 'note' ? [] : line.notes)].join(' ')
+						: sayLine(line, terms)
 			);
 		});
 	});
 	if (pattern.finishing.length)
-		out.push('', 'Putting it together', '', ...pattern.finishing.map((f, i) => `${i + 1}. ${f}`));
+		out.push(
+			'',
+			'Putting it together',
+			'',
+			...pattern.finishing.map((f, i) => `${i + 1}. ${say ? f : sayNote(f, terms)}`)
+		);
 	return out.join('\n') + '\n';
 }

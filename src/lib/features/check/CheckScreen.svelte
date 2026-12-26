@@ -1,11 +1,20 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { sayPart, sayPattern } from '#lib/core/crochet/english.ts';
+	import { sayNote } from '#lib/core/crochet/exact.ts';
+	import { startOf } from '#lib/core/crochet/place.ts';
 	import type { Line, MadeRow } from '#lib/core/crochet/pattern.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { SURE_ENOUGH } from '../add/sure-enough.ts';
 	import { library } from '../library/library.svelte.ts';
-	import { changed, progress, readPattern, withLine, type Spot } from '../library/read-pattern.ts';
+	import {
+		changed,
+		placed,
+		progress,
+		readPattern,
+		withLine,
+		type Spot
+	} from '../library/read-pattern.ts';
 	import { fileName, saveFile } from '../library/save-file.ts';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
@@ -79,6 +88,15 @@
 		library.change(saved.id, { part, opened: Date.now() });
 		void goto(`/pattern/${saved.id}/make`);
 	}
+	/** Straight to making one line, keeping the old place in case it was a stray press. */
+	function jump(part: number, line: number) {
+		const was = saved.places[part] ?? 0;
+		const at = startOf(worked[part].rows, line);
+		library.change(saved.id, { part, places: placed(saved, part, at), opened: Date.now() });
+		void goto(`/pattern/${saved.id}/make`, {
+			state: was && was !== at ? { was: { part, at: was } } : {}
+		});
+	}
 	/** The pattern's own words are already the abbreviations, so showing them again says nothing. */
 	const already = (line: Line, rows: MadeRow[]) =>
 		wording.is === 'short' && short(line, rows).toLowerCase() === line.source.toLowerCase();
@@ -86,7 +104,7 @@
 	const keep = () =>
 		saveFile(
 			`${fileName(saved.name)}.txt`,
-			sayPattern(saved.name, pattern, worked, wording.is === 'short' ? short : undefined),
+			sayPattern(saved.name, pattern, worked, terms, wording.is === 'short' ? short : undefined),
 			'text/plain'
 		);
 
@@ -144,7 +162,7 @@
 		<p class="lead">
 			{wrong
 				? "Compare it with the original, then change the designer's words below."
-				: 'You can still change any line before you start.'}
+				: 'You can change any line, or press a step to go straight to it.'}
 		</p>
 		{#if saved.link}
 			<p class="lead">
@@ -152,6 +170,12 @@
 					{new URL(saved.link).hostname}
 				</a>
 			</p>
+		{/if}
+		{#if pattern.notes.length}
+			<h2>Before you start</h2>
+			{#each pattern.notes as note, i (i)}
+				<p class="note">{wording.is === 'short' ? note : sayNote(note, terms)}</p>
+			{/each}
 		{/if}
 		{#each parts as part, p (p)}
 			<h2>{part.name}</h2>
@@ -168,9 +192,13 @@
 								correct({ part: part.at, line: i }, line.source, e.currentTarget.value)}></textarea>
 						{#if problem}<p class="problem">
 								{problem.text}
-							</p>{:else if line.kind !== 'note' && !already(line, rows)}<p>
-								{sayIn(wording.is, line, rows, terms)}
-							</p>{/if}
+							</p>{:else if worked[part.at].rows.length}
+							<button class="step" onclick={() => jump(part.at, i)}>
+								{already(line, rows) || (line.kind === 'note' && wording.is === 'short')
+									? 'Go to this step'
+									: sayIn(wording.is, line, rows, terms)}
+							</button>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -191,6 +219,9 @@
 							aria-label="Finishing step"
 							onkeydown={oneLine}
 							onchange={(e) => correct({ step: i }, step, e.currentTarget.value)}></textarea>
+						{#if wording.is === 'plain' && sayNote(step, terms) !== step}
+							<p>{sayNote(step, terms)}</p>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -307,6 +338,15 @@
 		font: inherit;
 		font-size: 1rem;
 		padding: 0;
+	}
+	.step {
+		width: 100%;
+		margin-top: 0.4rem;
+		text-align: start;
+		font-weight: 400;
+	}
+	.note {
+		margin-top: 0.5rem;
 	}
 	.problem {
 		font-weight: 700;

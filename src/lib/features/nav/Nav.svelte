@@ -45,6 +45,7 @@
 		z-index: 5;
 		inset: auto 0 0;
 		height: var(--bar);
+		padding-bottom: var(--foot);
 		display: grid;
 		grid-auto-flow: column;
 		grid-auto-columns: 1fr;
@@ -90,7 +91,8 @@
 			grid-auto-columns: auto;
 			align-content: start;
 			gap: 0.25rem;
-			padding: 1.25rem 0.75rem;
+			padding: calc(1.25rem + var(--head)) 0.75rem 1.25rem
+				calc(0.75rem + env(safe-area-inset-left, 0px));
 			border-top: 0;
 			border-right: 2px solid var(--raised);
 		}

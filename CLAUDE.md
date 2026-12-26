@@ -9,4 +9,5 @@
 - Saved patterns carry `format`. Read an older one or leave it alone; never drop one silently.
 - Before pushing: `npm run verify`, and `npm run build && npm run e2e` for a change to a screen.
 - Every screen sits inside the main navigation: tabs along the bottom, or a sidebar from 60rem. Use `--tall` for a full-height screen, never `100dvh`.
+- `exact.ts` says a line in plain English from the designer's printed words, in their order. It only spells out; never drop, merge, reorder or sum up what they wrote.
 - Change a pattern's words only through `changed` in `library/read-pattern.ts`, which keeps your place in every part. What `short.ts` writes, `parse.ts` must read back as the same thing.

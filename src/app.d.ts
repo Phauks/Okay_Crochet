@@ -5,6 +5,8 @@ declare global {
 		interface PageState {
 			/** The camera is open over the page, so going back closes it. */
 			camera?: boolean;
+			/** Your place in a part before you jumped to another step of it. */
+			was?: { part: number; at: number };
 		}
 	}
 }

@@ -1,5 +1,5 @@
 /** Whether instructions are shown in plain English or in abbreviations, the same in every pattern. */
-import { sayLine } from '#lib/core/crochet/english.ts';
+import { sayLine } from '#lib/core/crochet/exact.ts';
 import type { Terms } from '#lib/core/crochet/parse.ts';
 import type { Line, MadeRow } from '#lib/core/crochet/pattern.ts';
 import { shortLine } from '#lib/core/crochet/short.ts';
@@ -32,4 +32,4 @@ class Choice {
 export const wording = new Choice();
 
 export const sayIn = (w: Wording, line: Line, rows: readonly MadeRow[], terms: Terms) =>
-	w === 'short' ? shortLine(line, rows, terms) : sayLine(line, rows);
+	w === 'short' ? shortLine(line, rows, terms) : sayLine(line, terms);

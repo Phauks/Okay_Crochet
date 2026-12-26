@@ -1,0 +1,139 @@
+/**
+ * Says a printed line in whole words. It works from the designer's own words, in their order, and
+ * only ever spells them out, so nothing they wrote can be left out, merged or summed up.
+ */
+import { STITCH_WORDS, type Terms } from './parse.ts';
+import type { Line, Stitch } from './pattern.ts';
+import { STITCH_NAMES } from './stitch-names.ts';
+
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const INC = '(2 single crochets in 1 stitch)';
+const DEC = '(2 stitches worked together into 1)';
+
+/** Every abbreviation spelled out, wherever it is in a sentence. */
+function sayWords(text: string, terms: Terms = 'US'): string {
+	const words = STITCH_WORDS[terms];
+	const names = Object.keys(words)
+		.sort((a, b) => b.length - a.length)
+		.map(escape)
+		.join('|');
+	const name = (w: string): Stitch => words[w.toLowerCase()];
+	/** What an increase or a decrease is, said once in each line. */
+	const said = new Set<string>();
+	const hint = (what: string) => (said.has(what) ? '' : (said.add(what), ` ${what}`));
+
+	return (
+		text
+			.replace(/\s+/g, ' ')
+			.trim()
+			.replace(/\bslst\b/gi, 'sl st')
+			// A bar of yarn colours is printed with gaps where the full stops would be.
+			.replace(/\byarn (?=[A-Z]{1,2} ?=|Small )/g, 'yarn. ')
+			.replace(
+				/\b(rnd|round|row)s?\.? (\d+)(?: ?([-–—]|and\b|to\b|&) ?(\d+))?/gi,
+				(_, w: string, a: string, to?: string, b?: string) => {
+					const word = /^row/i.test(w) ? 'Row' : 'Round';
+					return b ? `${word}s ${a} ${/and|&/i.test(to!) ? 'and' : 'to'} ${b}` : `${word} ${a}`;
+				}
+			)
+			.replace(/\brnd(s?)\b/gi, 'round$1')
+			.replace(/\bRS\b/g, 'right side')
+			.replace(/\bWS\b/g, 'wrong side')
+			.replace(
+				new RegExp(
+					`(?:\\b(\\d+) )?\\b(${names})(?: ?(\\d+) ?tog\\b|(e?s)?\\b(?: (\\d+)\\b(?! ?(?:x|times)\\b))?)`,
+					'gi'
+				),
+				(_, before: string | undefined, st: string, tog?: string, s = '', after?: string) => {
+					const [one, many] = STITCH_NAMES[name(st)];
+					if (tog) return `${before ? `${before} ` : ''}${one} ${tog} stitches together`;
+					if (after && name(st) === 'ch') return `${before ? `${before} ` : ''}${one} ${after}`;
+					const n = before ?? after;
+					if (n) return `${n} ${+n === 1 ? one : many}`;
+					return s ? many : one;
+				}
+			)
+			.replace(
+				/(?:\b(\d+) )?\b(inc|dec)(?:rease)?s?\b(?: (\d+)\b(?! ?(?:x|times)\b))?( made)?/gi,
+				(_, before: string | undefined, w: string, after?: string, made?: string) => {
+					const what = /^inc/i.test(w) ? 'increase' : 'decrease';
+					if (made) return `${what} made`;
+					const n = before ?? after;
+					const tell = hint(what === 'increase' ? INC : DEC);
+					return `${n ? `${n} ` : ''}${what}${n && +n > 1 ? 's' : ''}${tell}`;
+				}
+			)
+			.replace(/(?:\b(\d+) )?(?<!slip )\bsts?\b/gi, (all, n?: string) =>
+				n ? `${n} ${+n === 1 ? 'stitch' : 'stitches'}` : /s$/i.test(all) ? 'stitches' : 'stitch'
+			)
+			.replace(/\bbeg\b/gi, 'beginning')
+			.replace(/\brem\b/gi, 'remaining')
+			.replace(/\brep\b/gi, 'repeat')
+			.replace(/\bcont\b/gi, 'continue')
+			.replace(/\bsk\b/gi, 'skip')
+			.replace(/\byo\b/gi, 'yarn over')
+			.replace(/\btog\b/gi, 'together')
+			.replace(/\bsp(s?)\b/gi, 'space$1')
+			.replace(/\bBLO\b/gi, 'back loops only')
+			.replace(/\bFLO\b/gi, 'front loops only')
+			.replace(/\bF\.?O\b/g, 'fasten off')
+			.replace(/\bin (?:an? )?(?:MR|MC|magic (?:ring|circle|loop))\b/gi, 'in a magic ring')
+			.replace(/\b(?:MR)\b/g, 'magic ring')
+			.replace(/\bin ring\b/gi, 'in the ring')
+			// The small words that patterns leave out to save room.
+			.replace(
+				/\b(in|and|over|skip|to) (?:the )?(next|last|first) (\d+) (stitches|chains|loops)\b/gi,
+				(all, w: string, which: string, n: string, of: string, at: number, whole: string) =>
+					/^(?:in|and)$/i.test(w) && !/(?:together|decrease)[^,;[\]]*$/.test(whole.slice(0, at))
+						? `${w} each of the ${which} ${n} ${of}`
+						: `${w} the ${which} ${n} ${of}`
+			)
+			.replace(
+				/\b(in|over|skip|to|into) (next|last|first|remaining|same|opposite)\b/gi,
+				'$1 the $2'
+			)
+			.replace(/\b(in|to|of|on|into) (beginning|opposite|\d+(?:st|nd|rd|th))\b/gi, '$1 the $2')
+			.replace(/\bfrom hook\b/gi, 'from the hook')
+			.replace(/\bwith slip stitch\b/gi, 'with a slip stitch')
+	);
+}
+
+/** Advice and finishing steps in whole words. */
+export const sayNote = (text: string, terms?: Terms) => sentences(sayWords(text, terms));
+
+/** One line of the pattern in whole words. */
+export function sayLine(line: Line, terms: Terms = 'US'): string {
+	if (line.kind === 'note' || line.kind === 'chain') return sayNote(line.source, terms);
+	const several = line.to > line.from ? ' in each one' : '';
+	const said = sayWords(line.source, terms)
+		.replace(/^r (\d+)/i, 'Round $1')
+		.replace(/([)\]\w]) ?[x×] ?(\d+)\b/gi, '$1 $2 times')
+		.replace(/[,;.]? ?[([](?:has )?(\d+)(?: ([a-z ]+?))?(?: total)?[)\]](?=\s*(?:\.|$))/i, count)
+		.replace(/[,;.]? ?[-–—=]+ ?(\d+)(?: ([a-z ]+?))?\.?$/i, count)
+		.replace(
+			/\bjoin(?= ?(?:[,;.]|$))/gi,
+			line.kind === 'round'
+				? 'join with a slip stitch to the first stitch'
+				: 'join with a slip stitch'
+		)
+		.replace(/(^|[,;.:] )turn(?= ?(?:[,;.]|$))/gi, '$1turn your work');
+	function count(_: string, n: string, of?: string) {
+		return `. That makes ${n} ${of ?? (n === '1' ? 'stitch' : 'stitches')}${several}`;
+	}
+	const { yarn } = line;
+	const named = yarn?.colour
+		? said.replace(new RegExp(`\\b${escape(yarn.code)}\\b`), `${yarn.colour} yarn (${yarn.code})`)
+		: said;
+	const faint = line.faint
+		? ' The printed count is too faint to read, but the next round agrees with this one.'
+		: '';
+	return sentences(named) + faint;
+}
+
+const sentences = (s: string) =>
+	upper(s)
+		.replace(/([.:!?] )([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase())
+		.replace(/\.\.+$/, '.')
+		.replace(/([^.!?:)])$/, '$1.');

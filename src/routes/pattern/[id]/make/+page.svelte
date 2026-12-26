@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { library } from '#lib/features/library/library.svelte.ts';
 	import NotHere from '#lib/features/library/NotHere.svelte';
-	import { readPattern } from '#lib/features/library/read-pattern.ts';
+	import { placed, readPattern } from '#lib/features/library/read-pattern.ts';
 	import MakeScreen from '#lib/features/make/MakeScreen.svelte';
 
 	const id = $derived(page.params.id ?? '');
@@ -14,9 +14,7 @@
 
 	function reach(at: number) {
 		if (!saved) return;
-		const places = Array.from({ length: Math.max(saved.places.length, saved.part + 1) }, (_, i) =>
-			i === saved.part ? at : (saved.places[i] ?? 0)
-		);
+		const places = placed(saved, saved.part, at);
 		library.change(id, { places, opened: Date.now() });
 	}
 </script>
@@ -33,6 +31,7 @@
 			choose={(part) => library.change(id, { part })}
 			back={{ href: `/pattern/${id}`, label: 'Whole pattern' }}
 			{saved}
+			was={page.state.was?.part === saved.part ? page.state.was.at : undefined}
 		/>
 	{/key}
 {:else if saved}

@@ -110,7 +110,8 @@
 	const controls = new OrbitControls(camera, renderer.domElement);
 	controls.enableDamping = true;
 	controls.enablePan = false;
-	controls.minDistance = Math.min(far * 0.36, 12);
+	// Close enough to see one stitch, but never in among the yarn.
+	controls.minDistance = far * 0.45;
 	controls.maxDistance = far * 2;
 	controls.addEventListener('start', () => takeOver());
 	$effect(() => () => {

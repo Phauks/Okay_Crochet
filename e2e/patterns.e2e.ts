@@ -39,7 +39,7 @@ test('saves the plain English as a file', async ({ page }) => {
 	const file = await waiting;
 	expect(file.suggestedFilename()).toBe('Little Bear.txt');
 	expect(await readFile(await file.path(), 'utf8')).toContain(
-		"Round 1: Make a magic ring and work 6 single crochets into it. You'll have 6 stitches."
+		'Round 1: 6 single crochets in a magic ring. That makes 6 stitches.'
 	);
 });
 
@@ -70,7 +70,9 @@ for (const file of ['page.jpg', 'page.pdf'])
 			if (/^https?:/.test(r.url()) && !r.url().startsWith(baseURL!)) outside.push(r.url());
 		});
 		await page.goto('/add');
-		await page.locator('#file').setInputFiles(`e2e/${file}`);
+		await page
+			.getByLabel(file.endsWith('pdf') ? 'Choose files' : 'Choose photos')
+			.setInputFiles(`e2e/${file}`);
 		await expect(page).toHaveURL(/\/pattern\//, { timeout: 60_000 });
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
 		await expect(page.getByAltText(/pattern page/)).toBeVisible();
@@ -78,6 +80,13 @@ for (const file of ['page.jpg', 'page.pdf'])
 		await expect(page.getByAltText(/pattern page/)).toBeVisible();
 		expect(outside).toEqual([]);
 	});
+
+test('asks for nothing but pictures when choosing photos, so phones show their gallery', async ({
+	page
+}) => {
+	await page.goto('/add');
+	await expect(page.getByLabel('Choose photos')).toHaveAttribute('accept', 'image/*');
+});
 
 test('reads two pages chosen together as one pattern', async ({ page }) => {
 	test.setTimeout(90_000);
@@ -106,7 +115,7 @@ test('changes a line while making, and the piece and your place follow', async (
 	await line.fill('Rnd 2: inc x 5 (12)');
 	await expect(page.getByText('This stops 1 short')).toBeVisible();
 	await line.fill('Rnd 2: 3 sc in each st around (18)');
-	await expect(page.getByText("You'll have 18 stitches, 12 more than before.")).toBeVisible();
+	await expect(page.getByRole('dialog').getByText('That makes 18 stitches.')).toBeVisible();
 	await page.getByRole('button', { name: 'Save the change' }).click();
 	await expect(page.getByText('Stitch 2 of 18')).toBeVisible();
 	await expect(page.getByText('7 of 24 stitches')).toBeVisible();
@@ -134,7 +143,7 @@ test('switches between plain English and abbreviations, and remembers', async ({
 		page,
 		'Round 1: 6 single crochet in magic ring (6)\nRound 2: 2 single crochet in each stitch around (12)'
 	);
-	await expect(page.getByText('2 single crochets in every stitch.')).toBeVisible();
+	await expect(page.getByText('2 single crochets in each stitch around.')).toBeVisible();
 	await page.getByRole('button', { name: 'Abbreviations' }).click();
 	await expect(page.getByText('Rnd 2: inc in each st around (12)')).toBeVisible();
 	await page.getByRole('button', { name: 'Start making' }).click();
@@ -173,4 +182,41 @@ test('says what is wrong with a link', async ({ page }) => {
 	await page.route('**/link?*', (r) => r.fulfill({ status: 502, json: { why: 'refused' } }));
 	await page.getByRole('button', { name: 'Open it' }).click();
 	await expect(page.getByText("That site won't let the app read its page.")).toBeVisible();
+});
+
+test('goes straight to any step, and back again', async ({ page }) => {
+	await paste(page, `${BEAR}\nRnds 4-6: sc in each st around (18)\nFasten off.`);
+	await page.getByRole('button', { name: /^Round 2:/ }).click();
+	await expect(page).toHaveURL(/make$/);
+	await expect(page.getByRole('heading', { name: 'Round 2', exact: true })).toBeVisible();
+	await expect(page.getByText('6 of 90 stitches')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Round 5', exact: true }).click();
+	await expect(page.getByText('54 of 90 stitches')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Round 5', exact: true })).toBeInViewport();
+	await page.getByRole('button', { name: 'Back to my place' }).click();
+	await expect(page.getByText('6 of 90 stitches')).toBeVisible();
+
+	// The place is kept when the jump starts from the whole pattern, too.
+	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('button', { name: /^Rounds 4 to 6:/ }).click();
+	await expect(page.getByText('36 of 90 stitches')).toBeVisible();
+	await page.getByRole('button', { name: 'Back to my place' }).click();
+	await expect(page.getByText('6 of 90 stitches')).toBeVisible();
+});
+
+test('keeps the piece on screen while the steps scroll', async ({ page }) => {
+	await paste(page, BEAR);
+	await page.getByRole('button', { name: 'Start making' }).click();
+	const last = page.getByRole('button', { name: /^Round 3:/ });
+	for (const path of ['', '/learn/flat-circle']) {
+		if (path) await page.goto(path);
+		const end = path ? page.locator('pre') : last;
+		await end.scrollIntoViewIfNeeded();
+		await expect(end).toBeInViewport();
+		await expect(page.locator('canvas')).toBeInViewport({ ratio: 1 });
+		expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
+			true
+		);
+	}
 });

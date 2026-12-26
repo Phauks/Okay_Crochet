@@ -71,3 +71,9 @@ export function changed(
 		part: Math.max(0, from.indexOf(saved.part))
 	};
 }
+
+/** Your places in every part, with a new one for this part. */
+export const placed = (saved: SavedPattern, part: number, at: number): number[] =>
+	Array.from({ length: Math.max(saved.places.length, part + 1) }, (_, i) =>
+		i === part ? at : (saved.places[i] ?? 0)
+	);

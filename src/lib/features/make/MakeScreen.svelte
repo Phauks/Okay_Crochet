@@ -6,9 +6,11 @@
 		sayBefore,
 		sayPart,
 		sayStitch,
-		STITCH_NAMES,
 		TOGETHER
 	} from '#lib/core/crochet/english.ts';
+	import { sayNote } from '#lib/core/crochet/exact.ts';
+	import { startOf } from '#lib/core/crochet/place.ts';
+	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
 	import { yarnColour } from '#lib/core/crochet/yarn.ts';
 	import type { Pattern } from '#lib/core/crochet/pattern.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
@@ -27,7 +29,8 @@
 		at = $bindable(),
 		choose,
 		back,
-		saved
+		saved,
+		was
 	}: {
 		pattern: Pattern;
 		worked: Worked[];
@@ -37,6 +40,8 @@
 		back: { href: string; label: string };
 		/** The pattern as kept, when its words can be changed from here. */
 		saved?: SavedPattern;
+		/** Where you were in this part, if you've just jumped here from another screen. */
+		was?: number;
 	} = $props();
 
 	// The screen is made afresh for each part, so its shape is worked out once.
@@ -55,6 +60,10 @@
 	let marks = $state(false);
 	/** The line being changed, or -1. */
 	let editing = $state(-1);
+	/** Your place before jumping to another step, so a stray press never loses it. */
+	// svelte-ignore state_referenced_locally
+	let left = $state(was);
+	let info = $state<HTMLElement>();
 	const short = $derived(wording.is === 'short');
 	const terms = $derived(saved?.terms ?? 'US');
 
@@ -98,6 +107,24 @@
 		playing = false;
 		at = Math.max(0, Math.min(total, to));
 	};
+	function jump(to: number) {
+		if (to !== now) left = now || undefined;
+		go(to);
+		follow = true;
+		info?.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+	/** Every line of this part, with each of its rounds when it covers several. */
+	const steps = $derived(
+		making.lines.map((l, i) => {
+			const own = rows.flatMap((r, n) => (r.line === i ? [{ number: r.number, n }] : []));
+			return {
+				line: l,
+				rows: rows.filter((r) => r.line === i),
+				start: startOf(rows, i),
+				each: l.to > l.from ? own : []
+			};
+		})
+	);
 	const rowEnd = $derived(shape.rowStart[next.row] + row.made.length);
 	function keys(e: KeyboardEvent) {
 		if (editing >= 0) return;
@@ -130,7 +157,7 @@
 		</div>
 	</div>
 
-	<section>
+	<section bind:this={info}>
 		{#if pattern.parts.length > 1 || pattern.finishing.length}
 			<div class="parts" bind:this={names}>
 				{#each pattern.parts as p, i (i)}
@@ -152,7 +179,9 @@
 		{#if sewing}
 			<h1 class="sew">Put it together</h1>
 			<ol class="sew">
-				{#each pattern.finishing as step, i (i)}<li>{step}</li>{/each}
+				{#each pattern.finishing as step, i (i)}<li>
+						{short ? step : sayNote(step, terms)}
+					</li>{/each}
 			</ol>
 		{:else}
 			<div class="where">
@@ -201,7 +230,11 @@
 				<button onclick={() => (done ? ((at = 0), (playing = true)) : (playing = !playing))}>
 					{playing ? 'Pause' : 'Watch it grow'}
 				</button>
-				<button onclick={() => go(0)} disabled={now === 0}>Start over</button>
+				{#if left !== undefined && left !== now}
+					<button onclick={() => (go(left!), (left = undefined))}>Back to my place</button>
+				{:else}
+					<button onclick={() => jump(0)} disabled={now === 0}>Start over</button>
+				{/if}
 			</div>
 
 			<div class="wording"><WordingSwitch /></div>
@@ -240,6 +273,34 @@
 				value={now}
 				oninput={(e) => go(+e.currentTarget.value)}
 			/>
+
+			<h3 id="all">All the steps</h3>
+			<p class="source">Press any step to go straight to it.</p>
+			<ol class="all" aria-labelledby="all">
+				{#each steps as s, i (i)}
+					<li>
+						<button
+							aria-current={!done && row.line === i ? 'step' : undefined}
+							onclick={() => jump(s.start)}
+						>
+							{sayIn(wording.is, s.line, s.rows, terms)}
+						</button>
+						{#if s.each.length}
+							<div class="each">
+								{#each s.each as { number, n } (n)}
+									<button
+										aria-label="{s.line.kind === 'row' ? 'Row' : 'Round'} {number}"
+										aria-current={!done && next.row === n ? 'step' : undefined}
+										onclick={() => jump(shape.rowStart[n])}
+									>
+										{number}
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ol>
 		{/if}
 	</section>
 </main>
@@ -249,10 +310,11 @@
 {/if}
 
 <style>
+	/* The piece stays put, and everything about it scrolls on its own beside or below. */
 	main {
-		min-height: var(--tall);
+		height: var(--tall);
 		display: grid;
-		grid-template-rows: 38dvh auto;
+		grid-template: 40% minmax(0, 1fr) / 100%;
 		background: var(--ground);
 	}
 	.stage {
@@ -284,6 +346,8 @@
 		background: var(--ground);
 	}
 	section {
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: 1rem max(1rem, 3vw) 1.5rem;
 		max-width: 46rem;
 		width: 100%;
@@ -381,6 +445,36 @@
 	ol {
 		padding-inline-start: 1.3rem;
 	}
+	#all {
+		margin-top: 1.5rem;
+	}
+	.all {
+		list-style: none;
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.all button {
+		font-weight: 400;
+	}
+	.all li > button {
+		width: 100%;
+		text-align: start;
+	}
+	.all button[aria-current] {
+		background: var(--now);
+		color: var(--on-now);
+	}
+	.each {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.35rem;
+	}
+	.each button {
+		min-width: 2.75rem;
+		padding-inline: 0.5rem;
+	}
 	label {
 		font-size: 0.95rem;
 		color: var(--soft);
@@ -390,13 +484,11 @@
 		height: 2.75rem;
 		accent-color: var(--now);
 	}
-	@media (min-width: 64rem) {
+	@media (min-width: 64rem), (orientation: landscape) and (max-height: 34rem) {
 		main {
-			height: var(--tall);
 			grid-template: 100% / 1.25fr 1fr;
 		}
 		section {
-			overflow-y: auto;
 			padding: 1.5rem 2rem;
 		}
 	}

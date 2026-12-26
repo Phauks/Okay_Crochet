@@ -36,6 +36,9 @@ const UK: Record<string, Stitch> = {
 	'double treble': 'tr'
 };
 
+/** What each way of writing patterns calls the stitches. */
+export const STITCH_WORDS: Record<Terms, Record<string, Stitch>> = { US, UK };
+
 const NUMBER_WORDS: Record<string, string> = {
 	one: '1',
 	two: '2',
@@ -104,7 +107,7 @@ class Reader {
 	readonly #names: Record<string, Stitch>;
 	readonly #st: string;
 	constructor(terms: Terms) {
-		this.#names = terms === 'UK' ? UK : US;
+		this.#names = STITCH_WORDS[terms];
 		this.#st = Object.keys(this.#names)
 			.sort((a, b) => b.length - a.length)
 			.join('|');
@@ -407,6 +410,7 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 			line.skipFirst = skip;
 			line.steps = read.steps(rest);
 			if (back !== undefined) line.back = read.steps(loops(back));
+			if (/\bjoin\b[^,;]*$/.test(others.at(-1) ?? '')) line.join = true;
 			if (others.length)
 				line.strands = others.map((o) => {
 					const [, n, body] = /^ch (\d+)[,.;]\s*(.*)$/.exec(o.replace(/[,.;]\s*(?:join.*)?$/, ''))!;
@@ -453,6 +457,9 @@ const FINISHING =
 /** Print that follows a pattern but isn't part of it. */
 const SMALL_PRINT = /care instructions|choking|need help|e-?mail us|copyright|©/i;
 const YARN = /\b(MC|C[A-Z]|[A-Z](?=\s*=))\s*[=:–-]*\s*((?:[a-z]+[ -]){0,2}[a-z]+)\s+yarn\b/g;
+
+/** What a page says to know before starting. A list of yarns is known by its colours. */
+const ADVICE = /^(?:notes?:|gauge\b|small amount\b)/i;
 
 /** Puts lines that wrapped on the page back together. */
 function unwrap(text: string): string[] {
@@ -518,7 +525,8 @@ export function parsePattern(text: string, terms: Terms = 'US'): Pattern {
 			return;
 		}
 		if (heading) sewing = FINISHING.test(bare);
-		if (/^note:/i.test(s) && !parts.some((p) => p.lines.some(numbered))) notes.push(s);
+		if (ADVICE.test(s) || [...s.matchAll(YARN)].length > 1)
+			if (!parts.some((p) => p.lines.some(numbered))) notes.push(s);
 		if (heading) {
 			const copies = COPIES.exec(s)?.[1].toLowerCase();
 			const of = copies ? +(NUMBER_WORDS[copies] ?? copies) : 1;
@@ -527,7 +535,8 @@ export function parsePattern(text: string, terms: Terms = 'US'): Pattern {
 		else parts.at(-1)!.lines.push(line);
 	});
 	return {
-		notes,
+		// The two sides of a page often say the same thing twice.
+		notes: notes.filter((n, i) => !notes.some((m, j) => m.includes(n) && (m !== n || j < i))),
 		finishing: finishing.filter((f) => f.length > 2),
 		parts: parts
 			.filter((p) => p.lines.some((l) => l.kind !== 'note' || l.unread !== undefined))

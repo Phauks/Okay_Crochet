@@ -208,7 +208,7 @@
 		max-width: none;
 		max-height: none;
 		border-radius: 0;
-		padding: 0.75rem;
+		padding: calc(0.75rem + var(--head)) 0.75rem calc(0.75rem + var(--foot));
 		background: #14060d;
 		color: #fff;
 	}
