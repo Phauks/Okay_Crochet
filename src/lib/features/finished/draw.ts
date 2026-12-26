@@ -25,6 +25,8 @@ import { yarnMesh } from '../make/yarn-mesh.ts';
 
 /** More than this takes a phone too long, so only the first parts are drawn. */
 const MOST_STITCHES = 6000;
+/** How far the middle of a bead stands out from the middle of the yarn under it. */
+const PROUD = 0.45;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
 export type Words = Pick<SavedPattern, 'text' | 'terms' | 'colors'>;
@@ -79,9 +81,11 @@ export function buildFinished(
 	const blob = new SphereGeometry(1, 10, 8);
 	const material = new MeshStandardMaterial({ roughness: 0.85 });
 	const points: Vector3[] = [];
+	/** Which way is away from the fabric at each of those points. */
+	const outs: Vector3[] = [];
 	const extras: { dispose: () => void }[] = [blob, material];
 	let drawn = 0;
-	const all = worked.reduce((n, w) => n + w.rows.reduce((k, r) => k + r.made.length, 0), 0);
+	const big = worked.reduce((n, w) => n + w.rows.reduce((k, r) => k + r.made.length, 0), 0) > 1200;
 	/** Without a plan for sewing them, parts stand side by side. */
 	let edge = 0;
 
@@ -102,7 +106,7 @@ export function buildFinished(
 			),
 			new Vector3(...(put?.squash ?? [1, 1, 1]))
 		);
-		const yarn = yarnMesh(strandOf(shape), count, all > 1200 ? 0 : 1, place);
+		const yarn = yarnMesh(strandOf(shape, big ? 7 : 14), count, big ? 0 : 1, place);
 		// A darker layer just inside, so there's yarn to see between the stitches rather than daylight.
 		const lining = new InstancedMesh(blob, material, count);
 		lining.frustumCulled = false;
@@ -124,6 +128,7 @@ export function buildFinished(
 				)
 			);
 			points.push(new Vector3(...s.top).applyMatrix4(place));
+			outs.push(new Vector3(...s.out).transformDirection(place));
 		});
 		painted.push((colors) => {
 			const inks = rowColors(printed[i], colors, i).map((hex) => new Color(hex));
@@ -152,6 +157,17 @@ export function buildFinished(
 		extras.push(shiny);
 		const bead = new Mesh(ball, shiny);
 		bead.position.set(...at);
+		// Sewn on top of the yarn rather than sunk into it.
+		const near = points.reduce(
+			(best, p, i) =>
+				p.distanceToSquared(bead.position) < points[best].distanceToSquared(bead.position)
+					? i
+					: best,
+			0
+		);
+		const high = bead.position.clone().sub(points[near]).dot(outs[near]);
+		if (near < outs.length && high < PROUD && high > -r)
+			bead.position.addScaledVector(outs[near], PROUD - high);
 		bead.scale.setScalar(r);
 		scene.add(bead);
 		points.push(bead.position.clone().multiplyScalar(1 + r / Math.max(bead.position.length(), 1)));

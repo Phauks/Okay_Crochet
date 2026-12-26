@@ -63,7 +63,7 @@
 			{#if tab === 'overview'}
 				<Overview {facts} {entry} {finishing} />
 			{:else if tab === 'needs'}
-				<Needs {facts} {entry} notes={read.pattern.notes} terms={entry.terms} />
+				<Needs {facts} {entry} {read} terms={entry.terms} />
 			{:else if tab === 'steps'}
 				<Steps {read} {facts} {on} terms={entry.terms} />
 			{:else}

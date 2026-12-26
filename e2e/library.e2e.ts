@@ -252,7 +252,7 @@ test('shows everything about a pattern before you make it', async ({ page }) => 
 	const tab = (name: string) => page.getByRole('tab', { name });
 	await expect(about.getByText('1,464')).toBeVisible();
 	await tab("You'll need").click();
-	await expect(about.getByText('3.5 mm hook')).toBeVisible();
+	await expect(about.getByText('3.5 mm hook', { exact: true })).toBeVisible();
 	await expect(about.getByText('Cream (B)')).toBeVisible();
 
 	await tab('Instructions').click();

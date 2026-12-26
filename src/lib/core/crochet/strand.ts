@@ -66,7 +66,8 @@ export function frameOf(s: Placed): Frame {
 	return { u: u0, v, w: cross(v, u0) };
 }
 
-export function strandOf(shape: Shape): Strand {
+/** `most` is how long it's given to settle. Seen from far off, less will do. */
+export function strandOf(shape: Shape, most = 20): Strand {
 	const { stitches } = shape;
 	const n = stitches.length;
 	const guide: Vec[] = [];
@@ -100,14 +101,13 @@ export function strandOf(shape: Shape): Strand {
 			? mix(add(stitches[i].top, u, 0.5), add(stitches[i + 1].top, frames[i + 1].u, -0.5), 0.5)
 			: add(stitches[i].top, u, 0.5);
 	};
-	const joinBefore = (i: number): Vec =>
-		i > 0 && near(i - 1) && dot(frames[i - 1].u, frames[i].u) >= 0
-			? joinAfter(i - 1)
-			: add(
-					stitches[i].top,
-					frames[i].u,
-					near(i) ? -far(stitches[i].top, stitches[i + 1].top) / 2 : -0.5
-				);
+	const joinBefore = (i: number): Vec => {
+		const { u } = frames[i];
+		if (i > 0 && near(i - 1) && dot(frames[i - 1].u, u) >= 0) return joinAfter(i - 1);
+		// The first of a row starts as far back as it reaches forward.
+		const reach = add(joinAfter(i), stitches[i].top, -1);
+		return add(add(stitches[i].top, reach), u, -2 * dot(reach, u));
+	};
 
 	/** How a loop gets from the back of the work to where it comes up, one side of it. */
 	type Way = (side: 1 | -1) => Vec[];
@@ -307,7 +307,7 @@ export function strandOf(shape: Shape): Strand {
 		bends.push(guide.length - 1);
 	}
 	const strand = smooth(guide, owner, marks, bends, cuts);
-	settle(strand);
+	settle(strand, most);
 	return strand;
 }
 
@@ -372,7 +372,7 @@ function smooth(
 	return {
 		points: Float32Array.from(points),
 		stitch: Uint32Array.from(stitch),
-		ends: marks.map((m) => startOf[m] ?? stitch.length),
+		ends: marks.map((m) => startOf[m] ?? stitch.length - 1),
 		tips: bends.map((b) => startOf[b]),
 		along: Float32Array.from(along),
 		breaks
@@ -384,53 +384,81 @@ function smooth(
  * off the yarn it overlaps and held by the yarn either side of it. No push is longer than half the
  * yarn, so a strand can never jump over another and undo a loop.
  */
-export function settle({ points: p, along, breaks }: Strand) {
+export function settle({ points: p, along, breaks }: Strand, most: number) {
 	const n = along.length;
 	// A big piece is seen from further off, so it settles for less and a phone isn't kept waiting.
-	const turns = Math.max(6, Math.min(24, Math.round(360000 / n)));
+	const turns = Math.max(4, Math.min(most, Math.round(240000 / n)));
 	const wide = HOLD * 2;
 	const rest = p.slice();
 	const push = new Float32Array(n * 3);
 	const hits = new Uint8Array(n);
+	/** Points close enough to touch before they're looked for again, two at a time. */
+	let pairs = new Int32Array(n * 8);
+	let found = 0;
+	const reach = wide * 1.35;
 	const next = new Int32Array(n);
 	const size = 1 << Math.ceil(Math.log2(Math.max(n * 2, 16)));
 	const first = new Int32Array(size);
-	const cell = (x: number, y: number, z: number) =>
-		(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+	const look = () => {
+		found = 0;
+		first.fill(-1);
+		for (let i = 0; i < n; i++) {
+			const px = p[3 * i];
+			const py = p[3 * i + 1];
+			const pz = p[3 * i + 2];
+			const x = Math.floor(px / reach);
+			const y = Math.floor(py / reach);
+			const z = Math.floor(pz / reach);
+			let here = 0;
+			// Only what's already been put in the grid, so each pair is met once.
+			for (let a = x - 1; a <= x + 1; a++)
+				for (let b = y - 1; b <= y + 1; b++)
+					for (let c = z - 1; c <= z + 1; c++) {
+						const h =
+							(Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) &
+							(size - 1);
+						if (a === x && b === y && c === z) here = h;
+						for (let j = first[h]; j >= 0; j = next[j]) {
+							const dx = px - p[3 * j];
+							const dy = py - p[3 * j + 1];
+							const dz = pz - p[3 * j + 2];
+							if (dx * dx + dy * dy + dz * dz >= reach * reach || along[i] - along[j] < 0.5)
+								continue;
+							if (found + 2 > pairs.length) {
+								const more = new Int32Array(pairs.length * 2);
+								more.set(pairs);
+								pairs = more;
+							}
+							pairs[found++] = i;
+							pairs[found++] = j;
+						}
+					}
+			next[i] = first[here];
+			first[here] = i;
+		}
+	};
 	const loose = new Set(breaks);
 	for (let t = 0; t < turns; t++) {
-		first.fill(-1);
+		if (t % 4 === 0) look();
 		push.fill(0);
 		hits.fill(0);
-		for (let i = 0; i < n; i++) {
-			const x = Math.floor(p[3 * i] / wide);
-			const y = Math.floor(p[3 * i + 1] / wide);
-			const z = Math.floor(p[3 * i + 2] / wide);
-			// Only what's already been put in the grid, so each pair is met once.
-			for (let a = -1; a <= 1; a++)
-				for (let b = -1; b <= 1; b++)
-					for (let c = -1; c <= 1; c++)
-						for (let j = first[cell(x + a, y + b, z + c)]; j >= 0; j = next[j]) {
-							if (along[i] - along[j] < 0.5) continue;
-							const dx = p[3 * i] - p[3 * j];
-							const dy = p[3 * i + 1] - p[3 * j + 1];
-							const dz = p[3 * i + 2] - p[3 * j + 2];
-							const d2 = dx * dx + dy * dy + dz * dz;
-							if (d2 >= wide * wide || d2 < 1e-10) continue;
-							const d = Math.sqrt(d2);
-							const f = ((wide - d) / d) * 0.5;
-							push[3 * i] += dx * f;
-							push[3 * i + 1] += dy * f;
-							push[3 * i + 2] += dz * f;
-							push[3 * j] -= dx * f;
-							push[3 * j + 1] -= dy * f;
-							push[3 * j + 2] -= dz * f;
-							hits[i]++;
-							hits[j]++;
-						}
-			const h = cell(x, y, z);
-			next[i] = first[h];
-			first[h] = i;
+		for (let k = 0; k < found; k += 2) {
+			const i = pairs[k];
+			const j = pairs[k + 1];
+			const dx = p[3 * i] - p[3 * j];
+			const dy = p[3 * i + 1] - p[3 * j + 1];
+			const dz = p[3 * i + 2] - p[3 * j + 2];
+			const d2 = dx * dx + dy * dy + dz * dz;
+			if (d2 >= wide * wide || d2 < 1e-10) continue;
+			const f = (wide / Math.sqrt(d2) - 1) * 0.5;
+			push[3 * i] += dx * f;
+			push[3 * i + 1] += dy * f;
+			push[3 * i + 2] += dz * f;
+			push[3 * j] -= dx * f;
+			push[3 * j + 1] -= dy * f;
+			push[3 * j + 2] -= dz * f;
+			hits[i]++;
+			hits[j]++;
 		}
 		for (let i = 0; i < n; i++) {
 			const f = hits[i] ? Math.min(1, 1.5 / hits[i]) : 0;
@@ -453,7 +481,7 @@ export function settle({ points: p, along, breaks }: Strand) {
 			let before = p[k];
 			for (let i = 1; i < n - 1; i++) {
 				const here = p[3 * i + k];
-				if (!loose.has(i) && !loose.has(i + 1))
+				if (!loose.size || (!loose.has(i) && !loose.has(i + 1)))
 					p[3 * i + k] = here * 0.7 + (before + p[3 * i + 3 + k]) * 0.15;
 				before = here;
 			}

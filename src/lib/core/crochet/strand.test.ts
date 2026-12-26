@@ -89,17 +89,6 @@ describe('the strand', () => {
 			const ways = goesThrough(strand, loop, [loop[1] + 1, around(strand, tips[i + 1], 2.3)[1]]);
 			if (ways.in !== ways.out || !ways.in) missed.push(i);
 		}
-		if (missed.length)
-				'MISS',
-				missed.length,
-				shape.stitches.length,
-				missed
-					.map(
-						(i) =>
-							shape.stitches[i].made.stitch + shape.stitches[i].made.kind + shape.stitches[i].row
-					)
-					.join(' ')
-			);
 		expect(missed).toEqual([]);
 	});
 

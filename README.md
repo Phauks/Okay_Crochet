@@ -24,6 +24,8 @@ src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
     work.ts              works each stitch and checks the counts
     english.ts           data to plain English
     shape.ts             where every stitch sits in 3D
+    strand.ts            the one length of yarn that runs through them all, loop by loop
+    amount.ts            how much yarn a pattern takes, from the length of that strand
     yarn.ts              which yarn each row is in, and the colour to draw it, from the pattern's words
     catalogue/           the patterns that come with the app, and links to free ones elsewhere
     lessons.ts           how to make each stitch and simple fabric, with a practice piece

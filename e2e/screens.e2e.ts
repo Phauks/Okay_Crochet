@@ -144,3 +144,25 @@ test.describe('offline', () => {
 		await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 	});
 });
+
+test("follows the yarn's path, and says what the colors mean", async ({ page }) => {
+	await page.goto('/learn/ball/practise');
+	const path = page.getByRole('button', { name: 'Yarn path' });
+	await expect(page.getByText('First yarn')).toBeHidden();
+	await path.click();
+	await expect(path).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByText('First yarn')).toBeInViewport({ ratio: 1 });
+	await path.click();
+	await expect(page.getByText('First yarn')).toBeHidden();
+});
+
+test('says how much yarn to get, for the hook chosen', async ({ page }) => {
+	await page.goto('/library/bear');
+	await page.getByRole('tab', { name: /need/ }).click();
+	const total = page.getByText(/altogether/);
+	const before = await total.textContent();
+	const hook = page.getByLabel('With a hook of');
+	await expect(hook).toHaveValue('3.5');
+	await hook.selectOption('6');
+	await expect(total).not.toHaveText(before!);
+});
