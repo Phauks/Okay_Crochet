@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Everything about one of the app's own patterns, to look through before starting it.
 	import type { Entry } from '#lib/core/library/entry.ts';
-	import type { Choices } from '#lib/core/library/saved.ts';
+	import type { Choices, SavedPattern } from '#lib/core/library/saved.ts';
 	import PatternPage from '../about/PatternPage.svelte';
 	import { begin, beginning } from './begin.ts';
 	import Categories from './Categories.svelte';
@@ -15,13 +15,18 @@
 
 	const saved = $derived(library.savedFrom(entry.id));
 	/** Chosen here before it's saved. A saved copy holds its own. */
-	let picked = $state.raw<Choices>({});
+	let picked = $state.raw<Choices & Pick<SavedPattern, 'swatch'>>({});
 	const { size, options } = $derived<Choices>(saved ?? picked);
 	const read = $derived(readPattern({ ...entry, size, options }));
 	const first = $derived(toChoose(read.pattern));
 	function choose(to: Choices) {
 		if (saved) library.change(saved.id, changed(saved, to));
 		else picked = { ...picked, ...to };
+	}
+	const swatch = $derived((saved ?? picked).swatch);
+	function measured(now: typeof swatch) {
+		if (saved) library.change(saved.id, { swatch: now });
+		else picked = { ...picked, swatch: now };
 	}
 	let sorting = $state(false);
 
@@ -35,7 +40,7 @@
 
 <svelte:head><title>{entry.name} · Okay Crochet</title></svelte:head>
 
-<PatternPage words={{ ...entry, size, options }} {read} {entry}>
+<PatternPage words={{ ...entry, size, options }} {read} {entry} {swatch} {measured}>
 	{#snippet top()}
 		<h1>{entry.name}</h1>
 		<p class="what">{entry.what}</p>
