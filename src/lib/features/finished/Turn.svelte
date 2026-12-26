@@ -1,0 +1,138 @@
+<script lang="ts">
+	// The finished piece, to turn and look at from any side. The still picture shows until it's
+	// ready, and stays where the device can't draw in 3D.
+	import { FINISHED } from '#lib/core/crochet/catalogue/own.ts';
+	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+	import type { Entry } from '#lib/core/library/entry.ts';
+	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import Finished from './Finished.svelte';
+	import type { Turning } from './turn.ts';
+
+	let { entry, saved }: { entry?: Entry; saved?: SavedPattern } = $props();
+
+	// A saved copy whose words haven't changed is still put together the way the library shows it.
+	const own = $derived.by(() => {
+		const from = entry ?? (saved?.from ? entryOf(saved.from) : undefined);
+		return from?.text && (!saved || saved.text === from.text) ? from : undefined;
+	});
+	const text = $derived(saved?.text ?? entry?.text ?? '');
+	const terms = $derived(saved?.terms ?? entry?.terms ?? 'US');
+	const name = $derived(saved?.name ?? entry?.name ?? '');
+	const plan = $derived(own?.id);
+
+	let box = $state<HTMLElement>();
+	let live = $state(false);
+	let moved = $state(false);
+	let turning: Turning | undefined;
+
+	$effect(() => {
+		if (!text || !box) return;
+		const words = { text, terms };
+		const finished = plan ? FINISHED[plan] : undefined;
+		const holder = box;
+		// A fresh canvas each time, because one that has been let go can't be drawn on again.
+		const canvas = document.createElement('canvas');
+		canvas.tabIndex = 0;
+		canvas.setAttribute('role', 'application');
+		let gone = false;
+		let mine: Turning | undefined;
+		import('./turn.ts')
+			.then(({ turnFinished }) => {
+				if (gone) return;
+				holder.append(canvas);
+				turning = mine = turnFinished(canvas, words, finished, {
+					drawn: (is) => {
+						if (gone) return;
+						live = true;
+						moved = is;
+					},
+					lost: () => {
+						if (!gone) live = false;
+					}
+				});
+				if (!mine) canvas.remove();
+			})
+			.catch((error) => {
+				console.warn(error);
+				canvas.remove();
+			});
+		return () => {
+			gone = true;
+			live = moved = false;
+			mine?.stop();
+			turning = undefined;
+			canvas.remove();
+		};
+	});
+	$effect(() => {
+		// Reads `live` so that a new canvas is named too.
+		const label = `${name}, finished, in 3D. Drag it or press the arrow keys to turn it.`;
+		if (live) box?.querySelector('canvas')?.setAttribute('aria-label', label);
+	});
+</script>
+
+<div class="turn">
+	<div class={{ box: true, live }} bind:this={box}>
+		<div class="still"><Finished entry={own ?? entry} {saved} /></div>
+	</div>
+	{#if text}
+		<div class={{ under: true, live }}>
+			<p>Drag to turn it</p>
+			<button disabled={!moved} onclick={() => turning?.reset()}>Reset the view</button>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.turn {
+		background: var(--raised);
+	}
+	.box {
+		position: relative;
+	}
+	.box.live .still {
+		visibility: hidden;
+	}
+	.box :global(canvas) {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		touch-action: none;
+		cursor: grab;
+		visibility: hidden;
+	}
+	.box.live :global(canvas) {
+		visibility: visible;
+	}
+	.box :global(canvas:active) {
+		cursor: grabbing;
+	}
+	.box :global(canvas:focus-visible) {
+		outline: 3px solid var(--ink);
+		outline-offset: -4px;
+		border-radius: 1.25rem;
+	}
+	/* Its room is kept from the start, so nothing below moves when it appears. */
+	.under {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0 0.75rem 0.75rem 1.25rem;
+		visibility: hidden;
+	}
+	.under.live {
+		visibility: visible;
+	}
+	p {
+		color: var(--soft);
+	}
+	button {
+		background: var(--ground);
+	}
+	button:disabled {
+		opacity: 1;
+		color: var(--soft);
+	}
+</style>

@@ -1,4 +1,4 @@
-/** Draws a picture of the whole finished piece, on the device. */
+/** Builds the whole finished piece in 3D, and draws pictures of it, on the device. */
 import {
 	Color,
 	DirectionalLight,
@@ -26,18 +26,53 @@ import { poseOf, stitchShape } from '../make/stitch.ts';
 const MOST_STITCHES = 6000;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
+export type Words = Pick<SavedPattern, 'text' | 'terms'>;
+export interface Built {
+	scene: Scene;
+	camera: PerspectiveCamera;
+	/** What the camera turns about: straight ahead, halfway into the piece. */
+	middle: Vector3;
+	/** The light that goes wherever the camera does. */
+	lamp: DirectionalLight;
+	dispose: () => void;
+}
+
 /** The finished piece as a picture, or undefined when there's nothing to draw. */
 export async function drawFinished(
-	words: Pick<SavedPattern, 'text' | 'terms'>,
-	{ parts: puts, beads = [], from = [0.3, 0.45, 1] }: Finished = {},
+	words: Words,
+	finished: Finished = {},
 	size = 480
 ): Promise<Blob | undefined> {
+	const built = buildFinished(words, finished);
+	if (!built) return undefined;
+	let renderer: WebGLRenderer | undefined;
+	try {
+		renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+		const { domElement } = renderer;
+		renderer.setSize(size, size, false);
+		renderer.render(built.scene, built.camera);
+		return await new Promise<Blob | undefined>((done) =>
+			domElement.toBlob((b) => done(b ?? undefined), 'image/webp', 0.82)
+		);
+	} finally {
+		built.dispose();
+		renderer?.dispose();
+		renderer?.forceContextLoss();
+	}
+}
+
+/** The finished piece and a camera with all of it in view, or undefined when there's nothing to see. */
+export function buildFinished(
+	words: Words,
+	{ parts: puts, beads = [], from = [0.3, 0.45, 1] }: Finished = {}
+): Built | undefined {
 	const { pattern, worked } = readPattern(words);
 	const scene = new Scene();
 	const vee = stitchShape();
 	const blob = new SphereGeometry(1, 10, 8);
 	const material = new MeshStandardMaterial({ roughness: 0.85 });
 	const points: Vector3[] = [];
+	const extras: { dispose: () => void }[] = [vee, blob, material];
 	let drawn = 0;
 	/** Without a plan for sewing them, parts stand side by side. */
 	let edge = 0;
@@ -88,11 +123,19 @@ export async function drawFinished(
 			points.push(new Vector3(...s.top).applyMatrix4(place));
 		});
 		scene.add(mesh, lining);
+		extras.push(mesh, lining);
 	});
-	if (!drawn) return undefined;
+	const dispose = () => extras.forEach((x) => x.dispose());
+	if (!drawn) {
+		dispose();
+		return undefined;
+	}
 	const ball = new SphereGeometry(1, 24, 16);
+	extras.push(ball);
 	for (const { at, size: r, colour } of beads) {
-		const bead = new Mesh(ball, new MeshStandardMaterial({ color: colour, roughness: 0.25 }));
+		const shiny = new MeshStandardMaterial({ color: colour, roughness: 0.25 });
+		extras.push(shiny);
+		const bead = new Mesh(ball, shiny);
 		bead.position.set(...at);
 		bead.scale.setScalar(r);
 		scene.add(bead);
@@ -100,32 +143,18 @@ export async function drawFinished(
 	}
 
 	const camera = new PerspectiveCamera(24, 1, 1, 2000);
-	frame(camera, points, new Vector3(...from).normalize());
+	const middle = frame(camera, points, new Vector3(...from).normalize());
 	const lamp = new DirectionalLight('#ffffff', 1.1);
 	lamp.position.copy(camera.position);
 	const sun = new DirectionalLight('#ffffff', 1.8);
 	sun.position.set(6, 14, 9);
 	scene.add(lamp, sun, new HemisphereLight('#ffffff', '#c98a94', 1.7));
 
-	const renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-	try {
-		renderer.setSize(size, size, false);
-		renderer.render(scene, camera);
-		return await new Promise<Blob | undefined>((done) =>
-			renderer.domElement.toBlob((b) => done(b ?? undefined), 'image/webp', 0.82)
-		);
-	} finally {
-		vee.dispose();
-		blob.dispose();
-		ball.dispose();
-		material.dispose();
-		renderer.dispose();
-		renderer.forceContextLoss();
-	}
+	return { scene, camera, middle, lamp, dispose };
 }
 
-/** Backs the camera off until every point is in view, and centres what it sees. */
-function frame(camera: PerspectiveCamera, points: readonly Vector3[], from: Vector3) {
+/** Backs the camera off until every point is in view, and centres what it sees. Gives the point to turn about. */
+function frame(camera: PerspectiveCamera, points: readonly Vector3[], from: Vector3): Vector3 {
 	const back = new Quaternion();
 	camera.position.copy(from);
 	camera.lookAt(0, 0, 0);
@@ -144,4 +173,10 @@ function frame(camera: PerspectiveCamera, points: readonly Vector3[], from: Vect
 		.set(x.centre, y.centre, Math.max(x.away, y.away))
 		.applyQuaternion(camera.quaternion);
 	camera.updateProjectionMatrix();
+	const deep = seen.map((p) => p.z);
+	return new Vector3(
+		x.centre,
+		y.centre,
+		(Math.max(...deep) + Math.min(...deep)) / 2
+	).applyQuaternion(camera.quaternion);
 }
