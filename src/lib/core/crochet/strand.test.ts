@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LESSONS } from './lessons.ts';
 import { parsePattern } from './parse.ts';
 import { layOut, type Vec } from './shape.ts';
-import { HOLD, strandOf, type Strand } from './strand.ts';
+import { frameOf, HOLD, strandOf, type Strand } from './strand.ts';
 import { TOADSTOOL } from './samples.ts';
 import { workPart } from './work.ts';
 
@@ -66,6 +66,14 @@ function around(s: Strand, i: number, reach: number): [number, number] {
 
 const flat = (stitch: string, from: string, turn: string) =>
 	`Ch 8.\nRow 1: ${stitch} in ${from} ch from hook and in each ch across, turn.\nRow 2: ${turn}, ${stitch} in each st across, turn.\nRow 3: ${turn}, ${stitch} in each st across.`;
+/** Made up for these tests. */
+const LACE = `Coaster
+
+Base: Ch 4, join with slst to first chain (circle made)
+R1 ch 3 (counts as dc), dc in circle, *ch 2, 2dc in circle*, repeat *-* a total of 3 times, ch 2, join with slst to top of initial ch-3 (8 dcs, 4 ch-2 spaces)
+R2 *3 dc in next sp, ch 5*. Repeat *-* 4 times, join. (12 dcs, 4 ch-5 spaces)
+R3 *5 dc in next sp, ch 6*. Repeat *-* 4 times, join. (20 dcs, 4 ch-6 spaces)`;
+
 const PIECES: [name: string, text: string][] = [
 	['chains', 'Ch 10.'],
 	['single crochet', flat('sc', '2nd', 'Ch 1')],
@@ -74,8 +82,52 @@ const PIECES: [name: string, text: string][] = [
 	['treble crochet', flat('tr', '5th', 'Ch 4 (does not count as a st)')],
 	['a ball', 'Rnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: sc in each st around (12)'],
 	...LESSONS.map((l): [string, string] => [l.name, l.practice]),
-	['a toadstool', TOADSTOOL]
+	['a toadstool', TOADSTOOL],
+	['lace', LACE]
 ];
+
+describe('lace', () => {
+	const { shape, strand } = made(LACE);
+	const pointsOf = (i: number) =>
+		Array.from(strand.stitch.keys()).filter((p) => strand.stitch[p] === i);
+
+	it('goes around the whole of a chain space, never through one of its chains', () => {
+		const spaced = shape.stitches.flatMap((s, i) => (s.made.space ? [i] : []));
+		expect(spaced).toHaveLength(32);
+		for (const i of spaced) {
+			const [k] = shape.into[i];
+			const mine = pointsOf(i);
+			const chain = pointsOf(k);
+			const ways = goesThrough(strand, around(strand, strand.tips[k], 0.8), [
+				mine[0],
+				mine.at(-1)!
+			]);
+			expect(ways, `stitch ${i}`).toEqual({ in: 0, out: 0 });
+			// Its lowest yarn is nearer the middle than any of the chain, and on both sides of the work.
+			const { v, w } = frameOf(shape.stitches[i]);
+			const [a, b] = around(strand, strand.tips[k], 0.8);
+			const loop = chain.filter((p) => p >= a && p <= b);
+			const under = Math.min(...loop.map((p) => dot(pointAt(strand, p), v)));
+			const below = mine.filter((p) => dot(pointAt(strand, p), v) < under);
+			const sides = below.map((p) => dot(sub(pointAt(strand, p), shape.stitches[k].top), w));
+			expect(Math.min(...sides), `stitch ${i}`).toBeLessThan(0);
+			expect(Math.max(...sides), `stitch ${i}`).toBeGreaterThan(0);
+		}
+	});
+	it('starts a round with the chains the pattern asks for, not a stitch', () => {
+		const lengthOf = (i: number) => {
+			const all = pointsOf(i);
+			return strand.along[all.at(-1)!] - strand.along[all[0]];
+		};
+		const [first, second] = shape.stitches.flatMap((s, i) => (s.row === 1 ? [i] : []));
+		expect(shape.stitches[first].made.chains).toBe(3);
+		expect(lengthOf(first)).toBeGreaterThan(8);
+		expect(shape.stitches[second].made.stitch).toBe('dc');
+	});
+	it('lies flat, chains and all', () => {
+		for (const s of shape.stitches) expect(Math.abs(frameOf(s).w[1])).toBeGreaterThan(0.9);
+	});
+});
 
 describe('the strand', () => {
 	it.each(PIECES)('pulls every loop through the one before it: %s', (_, text) => {

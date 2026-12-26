@@ -27,6 +27,10 @@ export const HOLD = 0.115;
 export const THICK = 0.15;
 /** Points along each stitch width of yarn. */
 const FINE = 6;
+/** How far under a chain the yarn goes to clear it, when a stitch is worked around the space. */
+const UNDER = 0.45;
+/** And how far in front of the chain, and behind it. */
+const WIDE = 0.52;
 /** Where along a stitch its loops are pulled up: towards the next stitch. */
 const COLUMN = 0.4;
 
@@ -63,6 +67,8 @@ export function frameOf(s: Placed): Frame {
 	const u0 = unit(s.along, [1, 0, 0]);
 	let v = unit(square(flat ? [0, 1, 0] : add(s.top, s.foot, -1), u0), [0, 0, 0]);
 	if (!Math.hypot(...v)) v = unit(cross(s.out, u0));
+	// In lace that lies flat, a chain lies flat too, rather than standing on its edge.
+	if (s.made.stitch === 'ch' && Math.abs(dot(v, s.out)) > 0.9) v = unit(cross(u0, s.out), v);
 	return { u: u0, v, w: cross(v, u0) };
 }
 
@@ -92,18 +98,20 @@ export function strandOf(shape: Shape, most = 20): Strand {
 		};
 
 	const frames = stitches.map(frameOf);
+	/** Going back the other way, as a new row does. A ring of a few chains only has sharp corners. */
+	const turns = (a: Vec, b: Vec) => dot(a, b) < -0.5;
 	/** Where each stitch's last loop comes up, halfway to the next stitch. */
 	const near = (i: number) => i + 1 < n && far(stitches[i].top, stitches[i + 1].top) < 1.6;
 	const joinAfter = (i: number): Vec => {
 		const { u } = frames[i];
-		const turned = i + 1 < n && dot(u, frames[i + 1].u) < 0;
+		const turned = i + 1 < n && turns(u, frames[i + 1].u);
 		return near(i) && !turned
 			? mix(add(stitches[i].top, u, 0.5), add(stitches[i + 1].top, frames[i + 1].u, -0.5), 0.5)
 			: add(stitches[i].top, u, 0.5);
 	};
 	const joinBefore = (i: number): Vec => {
 		const { u } = frames[i];
-		if (i > 0 && near(i - 1) && dot(frames[i - 1].u, u) >= 0) return joinAfter(i - 1);
+		if (i > 0 && near(i - 1) && !turns(frames[i - 1].u, u)) return joinAfter(i - 1);
 		// The first of a row starts as far back as it reaches forward.
 		const reach = add(joinAfter(i), stitches[i].top, -1);
 		return add(add(stitches[i].top, reach), u, -2 * dot(reach, u));
@@ -122,11 +130,14 @@ export function strandOf(shape: Shape, most = 20): Strand {
 		put(
 			i,
 			at(1, -0.05, 0.27),
-			add(
-				add(to, unit(add(v, onto.v)), -0.13),
-				unit(add(u, onto.u)),
-				0.32 + 0.35 * (1 - dot(u, onto.u))
-			),
+			dot(u, onto.u) < 0.3
+				? // Round a sharp corner it has to lie the next loop's way, or that loop would miss it.
+					add(add(to, onto.v, -0.05), onto.u, 0.42)
+				: add(
+						add(to, unit(add(v, onto.v)), -0.13),
+						unit(add(u, onto.u)),
+						0.32 + 0.35 * (1 - dot(u, onto.u))
+					),
 			at(1, -0.05, -0.27)
 		);
 		marks.push(guide.length);
@@ -169,8 +180,8 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			if (gap > 4) {
 				cuts.push(guide.length);
 				way = (side) => [add(add(from, f.v, -0.3), f.w, side * 0.1)];
-			} else if (gap > 0.35) {
-				const count = Math.max(1, Math.round(gap / 0.8));
+			} else if (gap > 0.35 || s.made.chains) {
+				const count = s.made.chains ?? Math.max(1, Math.round(gap / 0.8));
 				const dir = unit(add(from, start, -1));
 				const v = unit(square(frames[i - 1].u, dir), f.v);
 				const turn: Frame = { u: dir, v, w: cross(v, dir) };
@@ -188,11 +199,18 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			}
 		}
 		// Its end bends the way the next loop goes, so it stays under it on a tight round.
-		const same = near(i) && dot(f.u, frames[i + 1].u) > 0;
+		const same = near(i) && !turns(f.u, frames[i + 1].u);
 		link(i, from, to, f, way, same ? frames[i + 1] : f);
 		const { stitch } = s.made;
-		if (stitch === 'ch') {
-			way = (side) => [add(add(add(to, f.v, -0.3), f.w, side * 0.1), f.u, -0.1)];
+		// Chains that stand in for a stitch are all there is of it.
+		if (stitch === 'ch' || (s.made.chains && i > 0)) {
+			// Round a sharp corner it comes up from inside the bend, so it's still under the loop.
+			const next = same ? frames[i + 1] : f;
+			const sharp = dot(f.u, next.u) < 0.3;
+			const down = sharp ? unit(add(f.v, next.v)) : f.v;
+			way = (side) => [
+				add(add(add(to, down, sharp ? -0.36 : -0.3), f.w, side * 0.1), f.u, sharp ? 0 : -0.1)
+			];
 			continue;
 		}
 
@@ -225,8 +243,13 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			const at = inside(holes[0].at, top);
 			put(i, at(-0.3, tall * 0.4, -0.34));
 			way = (side) => [
-				at(share + side * 0.11, 0, -0.3),
-				at(share + side * 0.11, 0, 0.26),
+				...(s.made.space
+					? [
+							at(share + side * 0.11, 0, -WIDE),
+							at(share + side * 0.11, -UNDER, 0),
+							at(share + side * 0.11, 0, WIDE)
+						]
+					: [at(share + side * 0.11, 0, -0.3), at(share + side * 0.11, 0, 0.26)]),
 				at(0.42, tall * 0.7, side * 0.1)
 			];
 			continue;
@@ -254,30 +277,46 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			const x = share + aside;
 			// Through the hole and up as a loop, over, and back out the way it came.
 			const y1 = level(1) + lift - (WRAPS[stitch] ? 0.32 : 0.16);
+			// Around a space, it keeps clear of the chains in front and behind until it's past them.
+			const { space } = s.made;
+			const past = Math.min(0.45, y1 - 0.1);
 			const loop = (y0: number, y: number, deep: boolean) => {
 				const base = deep ? x : COLUMN;
 				const low = deep ? 0.11 : 0.1;
-				put(
-					i,
-					at(base - low, y0, deep ? -0.32 : 0),
-					at(base - low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2)
-				);
-				put(
-					i,
-					at(COLUMN - 0.28, mix([y0, 0, 0], [y, 0, 0], 0.6)[0], 0.3),
-					at(COLUMN - 0.3, y, 0.08)
-				);
+				const clear = deep && space;
+				/** Where it starts to narrow towards the top. */
+				const narrow = mix([clear ? past : y0, 0, 0], [y, 0, 0], 0.6)[0];
+				if (clear)
+					put(
+						i,
+						at(base - low, past, -WIDE),
+						at(base - low, -UNDER, -WIDE * 0.6),
+						at(base - low, -UNDER, WIDE * 0.6),
+						at(base - low, past, WIDE)
+					);
+				else
+					put(
+						i,
+						at(base - low, y0, deep ? -0.32 : 0),
+						at(base - low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2)
+					);
+				put(i, at(COLUMN - 0.28, narrow, 0.3), at(COLUMN - 0.3, y, 0.08));
 				put(i, at(COLUMN, y - 0.02, -0.28));
-				put(
-					i,
-					at(COLUMN + 0.3, y, 0.08),
-					at(COLUMN + 0.28, mix([y0, 0, 0], [y, 0, 0], 0.6)[0], 0.3)
-				);
-				put(
-					i,
-					at(base + low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2),
-					at(base + low, y0, deep ? -0.32 : 0)
-				);
+				put(i, at(COLUMN + 0.3, y, 0.08), at(COLUMN + 0.28, narrow, 0.3));
+				if (clear)
+					put(
+						i,
+						at(base + low, past, WIDE),
+						at(base + low, -UNDER, WIDE * 0.6),
+						at(base + low, -UNDER, -WIDE * 0.6),
+						at(base + low, past, -WIDE)
+					);
+				else
+					put(
+						i,
+						at(base + low, y0 + (deep ? 0 : 0.2), deep ? 0.24 : 0.2),
+						at(base + low, y0, deep ? -0.32 : 0)
+					);
 			};
 			loop(0, y1, true);
 			for (let p = 1; p < pulls; p++) {

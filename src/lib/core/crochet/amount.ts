@@ -66,9 +66,15 @@ export function hookIn(words: readonly string[]): number | undefined {
 
 /** Yarn in one row, in stitch widths. */
 export function reachOf(row: MadeRow, first: boolean): number {
-	const up = first || !row.made.length ? 0 : UP[row.made[0].stitch] * REACH.ch;
+	// Chains that count as the first stitch are counted below, in place of that stitch.
+	const [start] = row.made;
+	const up = first || !start || start.chains ? 0 : UP[start.stitch] * REACH.ch;
 	return row.made.reduce(
-		(n, m) => n + REACH[m.stitch] * (1 + JOINED * Math.max(0, m.into.length - 1)),
+		(n, m) =>
+			n +
+			(m.chains
+				? m.chains * REACH.ch
+				: REACH[m.stitch] * (1 + JOINED * Math.max(0, m.into.length - 1))),
 		row.kind === 'row' || row.turned ? up : 0
 	);
 }
