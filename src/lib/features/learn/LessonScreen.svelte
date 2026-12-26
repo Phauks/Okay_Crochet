@@ -39,9 +39,12 @@
 			/>
 		</Canvas>
 		<a class="button" href="/learn">All stitches</a>
-		<button onclick={() => ((made = 0), (follow = true))} disabled={made < total}>
-			Watch it again
-		</button>
+		<div class="view">
+			<button onclick={() => ((made = 0), (follow = true))} disabled={made < total}>
+				Watch it again
+			</button>
+			<button onclick={() => (follow = true)} disabled={follow}>Reset the view</button>
+		</div>
 	</div>
 	<section>
 		<h1>{lesson.name}</h1>
@@ -75,18 +78,23 @@
 		touch-action: none;
 	}
 	.stage > a,
-	.stage > button {
+	.view {
 		position: absolute;
 		left: 0.75rem;
+	}
+	.stage > a,
+	.view button {
 		background: var(--ground);
 	}
 	.stage > a {
 		top: 0.75rem;
 	}
-	.stage > button {
+	.view {
+		display: flex;
+		gap: 0.5rem;
 		bottom: 0.75rem;
 	}
-	.stage > button:disabled {
+	.view button:disabled {
 		opacity: 1;
 		color: var(--soft);
 	}

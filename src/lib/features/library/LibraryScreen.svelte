@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import InstallApp from '../install/InstallApp.svelte';
 	import { library } from './library.svelte.ts';
 	import { progress, readPattern } from './read-pattern.ts';
 	import { saveFile } from './save-file.ts';
@@ -55,8 +56,8 @@
 		<section class="empty">
 			<h2>Crochet patterns in plain English, one stitch at a time</h2>
 			<p>
-				Add a photo, a PDF or the words of a pattern. You'll get it back in whole sentences, with
-				the stitch counts checked and the piece growing in 3D as you go.
+				Add a photo, a PDF, a link or the words of a pattern. You'll get it back in whole sentences,
+				with the stitch counts checked and the piece growing in 3D as you go.
 			</p>
 			<div class="row">
 				<a class="button main" href="/add">Add your first pattern</a>
@@ -78,6 +79,7 @@
 	{/if}
 
 	<footer>
+		<InstallApp />
 		<p>Patterns are saved on this device only. Keep a copy in case the browser clears them.</p>
 		<div class="row">
 			<button onclick={keep} disabled={!cards.length}>Save a copy of everything</button>
@@ -111,7 +113,7 @@
 	h2 {
 		font-size: 1.5rem;
 	}
-	footer button,
+	footer .row button,
 	.open {
 		background: var(--ground);
 	}
@@ -153,8 +155,7 @@
 		font: 800 1.25rem/1.2 var(--title);
 		overflow-wrap: anywhere;
 	}
-	li span,
-	footer p {
+	li span {
 		color: var(--soft);
 	}
 	li i {
@@ -178,7 +179,7 @@
 		gap: 0.5rem;
 		font-size: 0.95rem;
 	}
-	footer p {
+	footer > p {
 		color: var(--ink);
 		min-height: 1.5em;
 	}

@@ -10,6 +10,8 @@
 		MeshStandardMaterial,
 		Object3D,
 		PerspectiveCamera,
+		Quaternion,
+		SphereGeometry,
 		TubeGeometry,
 		Vector3
 	} from 'three';
@@ -44,20 +46,26 @@
 	const MORE = new Color('#ffb400');
 	const FEWER = new Color('#7a2bd1');
 
-	const strand = (side: number) =>
-		new TubeGeometry(
-			new CatmullRomCurve3([
-				new Vector3(side * 0.05, -0.12, -0.05),
-				new Vector3(side * 0.16, 0.3, 0.14),
-				new Vector3(side * 0.36, 0.75, 0.16),
-				new Vector3(side * 0.44, 1.08, -0.02)
-			]),
-			12,
-			0.25,
-			8,
-			false
-		);
-	const vee = mergeGeometries([strand(-1), strand(1)])!;
+	const THICK = 0.25;
+	const SIDES = 8;
+	/** A length of yarn. A tube is open at both ends, so each gets a rounded cap to look solid. */
+	const strand = (side: number) => {
+		const path = new CatmullRomCurve3([
+			new Vector3(side * 0.05, -0.12, -0.05),
+			new Vector3(side * 0.16, 0.3, 0.14),
+			new Vector3(side * 0.36, 0.75, 0.16),
+			new Vector3(side * 0.44, 1.08, -0.02)
+		]);
+		const cap = (end: 0 | 1) => {
+			const out = path.getTangentAt(end).multiplyScalar(end ? 1 : -1);
+			const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), out);
+			return new SphereGeometry(THICK, SIDES * 2, 4, 0, Math.PI * 2, 0, Math.PI * 0.55)
+				.applyQuaternion(turn)
+				.translate(...path.getPointAt(end).toArray());
+		};
+		return [new TubeGeometry(path, 12, THICK, SIDES, false), cap(0), cap(1)];
+	};
+	const vee = mergeGeometries([...strand(-1), ...strand(1)])!;
 	const yarn = new MeshStandardMaterial({ roughness: 0.85 });
 
 	// svelte-ignore state_referenced_locally
@@ -181,14 +189,16 @@
 				want.copy(out).multiplyScalar(0.8);
 				want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
 			}
-			want.normalize().multiplyScalar(camera.position.length() || far);
+			want.setLength(far);
 			const whole = !long || made >= stitches.length;
 			centre.copy(whole ? new Vector3() : top);
 			controls.target.lerp(centre, ease);
 			if (long) want.setLength(whole ? far : 30).add(controls.target);
-			const length = want.length();
-			camera.position.lerp(want, still ? 1 : 1 - Math.exp(-dt * 1.6));
-			if (!long) camera.position.setLength(length);
+			// Round pieces are circled, not cut through, and any zoom eases back out.
+			const away = camera.position.length();
+			const turn = still ? 1 : 1 - Math.exp(-dt * 1.6);
+			camera.position.lerp(want, turn);
+			if (!long) camera.position.setLength(away + (far - away) * turn);
 		}
 		lamp.position.copy(camera.position);
 		controls.update();

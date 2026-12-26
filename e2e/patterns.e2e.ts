@@ -144,3 +144,33 @@ test('switches between plain English and abbreviations, and remembers', async ({
 	await page.getByRole('button', { name: 'Plain English' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Single crochet into the ring');
 });
+
+const PAGE = `<html><head><title>Acorn Pattern - Yarn Blog</title></head><body><nav>Row 1 of links</nav>
+<article><h1>Acorn Pattern</h1><p>I love autumn.</p><h3>Cap</h3>
+<p><strong>Rnd 1:</strong> 6 sc in MR (6)<br>Rnd 2: inc x 6 (12)<br>Rnd 3: (1 sc, inc) x 6 (18)</p><p>Share this!</p></article>
+<div class="comments"><p>Rnd 9: help me</p></div><script>document.title='ran'</script></body></html>`;
+
+test('reads a pattern from a web page', async ({ page }) => {
+	await page.route('**/link?*', (r) => {
+		expect(new URL(r.request().url()).searchParams.get('url')).toBe('https://yarn.example/acorn');
+		return r.fulfill({ body: PAGE, headers: { 'X-Kind': 'text/html; charset=utf-8' } });
+	});
+	await page.goto('/add');
+	await page.getByLabel('Web address of the pattern').fill('yarn.example/acorn');
+	await page.getByRole('button', { name: 'Open it' }).click();
+	await expect(page.getByLabel('Pattern name')).toHaveValue('Acorn Pattern');
+	await expect(page.getByLabel('Pattern line')).toHaveCount(3);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+	await expect(page.getByRole('link', { name: 'yarn.example' })).toBeVisible();
+});
+
+test('says what is wrong with a link', async ({ page }) => {
+	// This one goes all the way to the Worker, which turns it away without fetching anything.
+	await page.goto('/add');
+	await page.getByLabel('Web address of the pattern').fill('http://localhost/pattern');
+	await page.getByRole('button', { name: 'Open it' }).click();
+	await expect(page.getByText("That doesn't look like a web address.")).toBeVisible();
+	await page.route('**/link?*', (r) => r.fulfill({ status: 502, json: { why: 'refused' } }));
+	await page.getByRole('button', { name: 'Open it' }).click();
+	await expect(page.getByText("That site won't let the app read its page.")).toBeVisible();
+});

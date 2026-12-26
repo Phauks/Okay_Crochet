@@ -7,9 +7,15 @@
 	import Camera from './Camera.svelte';
 
 	let pasted = $state('');
+	/** A page shared to the app from elsewhere on the device waits here for a press. */
+	const shared = ['url', 'text'].map((k) => page.url.searchParams.get(k) ?? '').join(' ');
+	let link = $state(/https?:\/\/\S+/i.exec(shared)?.[0] ?? '');
+	/** A web page is being fetched. */
+	let fetching = $state(false);
 	let terms = $state<'US' | 'UK'>('US');
 	/** How much of the file is read, or -1 when none is being read. */
 	let share = $state(-1);
+	const busy = $derived(share >= 0 || fetching);
 	let failed = $state('');
 
 	async function open(
@@ -30,14 +36,31 @@
 		await read(files);
 	}
 
-	async function read(files: File[]) {
+	async function follow(e: SubmitEvent) {
+		e.preventDefault();
+		if (busy || !link.trim()) return;
+		failed = '';
+		fetching = true;
+		const { LinkProblem, readLink } = await import('./read-link.ts');
+		try {
+			const got = await readLink(link);
+			if ('file' in got) await read([got.file], got.link);
+			else await open({ text: got.text, name: got.name, link: got.link, terms });
+		} catch (error) {
+			if (!(error instanceof LinkProblem)) console.error(error);
+			failed = error instanceof LinkProblem ? error.message : "I couldn't open that page.";
+		}
+		fetching = false;
+	}
+
+	async function read(files: File[], link?: string) {
 		if (!files.length) return;
 		failed = '';
 		share = 0;
 		try {
 			const { readFiles } = await import('./read-file.ts');
 			const { text, picture, sure } = await readFiles(files, (s) => (share = s));
-			if (text.trim()) await open({ text, sure, terms }, picture);
+			if (text.trim()) await open({ text, sure, terms, link }, picture);
 			else failed = "I couldn't find any text in that. Try a closer, sharper photo.";
 		} catch (error) {
 			console.error(error);
@@ -71,28 +94,39 @@
 				<button aria-pressed={terms === 'US'} onclick={() => (terms = 'US')}>US terms</button>
 				<button aria-pressed={terms === 'UK'} onclick={() => (terms = 'UK')}>UK terms</button>
 			</div>
-			<button
-				class="main camera"
-				disabled={share >= 0}
-				onclick={() => pushState('', { camera: true })}
-			>
+			<button class="main camera" disabled={busy} onclick={() => pushState('', { camera: true })}>
 				Take photos
 			</button>
-			<label class="file" aria-disabled={share >= 0}>
+			<label class="file" aria-disabled={busy}>
 				{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos or a PDF'}
 				<input
 					id="file"
 					type="file"
 					multiple
 					accept="image/*,application/pdf"
-					disabled={share >= 0}
+					disabled={busy}
 					onchange={pick}
 				/>
 			</label>
 			<p role="status">
-				{failed ||
-					"It's read on this device and never uploaded. The camera tells you when the page is clear enough."}
+				{failed || 'Photos and files are read on this device and never uploaded.'}
 			</p>
+			<h3>Or point to a web page</h3>
+			<form onsubmit={follow}>
+				<input
+					type="text"
+					inputmode="url"
+					autocapitalize="off"
+					autocomplete="off"
+					spellcheck="false"
+					bind:value={link}
+					aria-label="Web address of the pattern"
+					placeholder="https://"
+				/>
+				<button class="main" disabled={busy || !link.trim()}>
+					{fetching ? 'Opening it' : 'Open it'}
+				</button>
+			</form>
 			<h3>Or paste the text</h3>
 			<textarea
 				id="paste"
@@ -191,6 +225,21 @@
 	.file:focus-within {
 		outline: 3px solid var(--ink);
 		outline-offset: 2px;
+	}
+	form {
+		display: grid;
+		grid-template-columns: 1fr 7rem;
+		gap: 0.5rem;
+	}
+	form input {
+		min-height: 2.75rem;
+		padding: 0 0.75rem;
+		border: 2px solid var(--raised);
+		border-radius: 0.75rem;
+		background: var(--ground);
+	}
+	form button {
+		padding-inline: 0.5rem;
 	}
 	textarea {
 		width: 100%;

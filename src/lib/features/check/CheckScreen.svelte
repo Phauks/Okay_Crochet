@@ -146,6 +146,13 @@
 				? "Compare it with the original, then change the designer's words below."
 				: 'You can still change any line before you start.'}
 		</p>
+		{#if saved.link}
+			<p class="lead">
+				From <a href={saved.link} target="_blank" rel="noreferrer">
+					{new URL(saved.link).hostname}
+				</a>
+			</p>
+		{/if}
 		{#each parts as part, p (p)}
 			<h2>{part.name}</h2>
 			<ol>

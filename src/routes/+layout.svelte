@@ -1,11 +1,13 @@
 <script lang="ts">
 	import '#lib/app.css';
 	import { library } from '#lib/features/library/library.svelte.ts';
+	import { install } from '#lib/features/install/install.svelte.ts';
 	import Nav from '#lib/features/nav/Nav.svelte';
 	import UpdateNote from '#lib/features/offline/UpdateNote.svelte';
 
 	let { children } = $props();
 	void library.load();
+	$effect(() => install.listen());
 </script>
 
 <div>{@render children()}</div>

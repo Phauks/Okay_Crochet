@@ -15,6 +15,8 @@ export interface SavedPattern {
 	/** The words as they first arrived, before any corrections. */
 	original: string;
 	terms: 'US' | 'UK';
+	/** The web page it came from. */
+	link?: string;
 	/** How sure the reader was of a photo, 0 to 100. */
 	sure: number;
 	/** The part being made. */
@@ -75,6 +77,7 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 		text,
 		original: typeof p.original === 'string' ? p.original : text,
 		terms,
+		...(typeof p.link === 'string' && /^https?:\/\//i.test(p.link) && { link: p.link }),
 		sure: count(p.sure) ? p.sure : 100,
 		part: count(p.part) ? Math.floor(p.part) : 0,
 		places: Array.isArray(p.places) ? p.places.map((n) => (count(n) ? Math.floor(n) : 0)) : [],

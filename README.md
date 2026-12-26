@@ -9,6 +9,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
 - **Plain English or abbreviations**, switched anywhere. Both are worked out from the same data.
+- **Links go through this app's own Worker** (`worker/link.ts`), because a browser may not read another site. It passes the page along and keeps nothing; the pattern is found on the device.
 - **It works offline** once it has been opened. The photo and PDF reader (about 8 MB) is stored the first time it's used.
 
 ```

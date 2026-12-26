@@ -82,5 +82,5 @@ export default defineConfig({
 		}),
 		readerFiles()
 	],
-	test: { include: ['src/**/*.test.ts'] }
+	test: { include: ['src/**/*.test.ts', 'worker/**/*.test.ts'] }
 });

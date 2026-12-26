@@ -51,6 +51,37 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 	await expect(page.getByRole('link', { name: /Toadstool|Cap/ })).toBeVisible();
 });
 
+test('offers to install, and takes a link shared to the app', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await page.evaluate(() => {
+		const asked = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+			prompt: async () => void (document.title = 'asked'),
+			userChoice: Promise.resolve({ outcome: 'accepted' })
+		});
+		dispatchEvent(asked);
+	});
+	const button = page.getByRole('button', { name: 'Install the app' });
+	await button.click();
+	await expect(page).toHaveTitle('asked');
+	await expect(button).toHaveCount(0);
+	await page.goto('/add?title=Bear&text=Look%20https%3A%2F%2Fyarn.example%2Fbear');
+	await expect(page.getByLabel('Web address of the pattern')).toHaveValue(
+		'https://yarn.example/bear'
+	);
+});
+
+test('puts the view back after turning a piece', async ({ page }) => {
+	await page.goto('/learn/lemon-peel');
+	const reset = page.getByRole('button', { name: 'Reset the view' });
+	await expect(reset).toBeDisabled();
+	await page.locator('canvas').hover();
+	await page.mouse.wheel(0, -600);
+	await expect(reset).toBeEnabled();
+	await reset.click();
+	await expect(reset).toBeDisabled();
+});
+
 test.describe('offline', () => {
 	test.use({ serviceWorkers: 'allow' });
 	test('opens and keeps working with no connection', async ({ page, context }) => {
