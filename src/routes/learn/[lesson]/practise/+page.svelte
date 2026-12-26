@@ -13,14 +13,7 @@
 <svelte:head><title>Practise · Okay Crochet</title></svelte:head>
 
 {#if lesson && read}
-	<MakeScreen
-		pattern={read.pattern}
-		worked={read.worked}
-		part={0}
-		bind:at
-		choose={() => {}}
-		back={{ href: `/learn/${lesson.id}`, label: lesson.name }}
-	/>
+	<MakeScreen pattern={read.pattern} worked={read.worked} part={0} bind:at choose={() => {}} />
 {:else}
 	<NotHere what="That lesson" href="/learn" label="All stitches" />
 {/if}

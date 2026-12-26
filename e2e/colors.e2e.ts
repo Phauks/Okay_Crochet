@@ -92,10 +92,10 @@ test('changes color from any round while making, and keeps your place', async ({
 test("draws a library pattern in someone's own colors", async ({ page }) => {
 	await page.goto('/library/toadstool-pair');
 	await page.getByRole('button', { name: 'Create' }).click();
-	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('link', { name: /^Back to / }).click();
 	await page.getByRole('tab', { name: 'Materials' }).click();
 	await page.getByRole('button', { name: /^Red/ }).click();
 	await pick(page, 'Purple');
-	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
+	await page.getByRole('link', { name: 'Back to Patterns' }).click();
 	await expect(page.locator('img[src^="blob:"]').first()).toBeVisible();
 });

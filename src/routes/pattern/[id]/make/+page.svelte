@@ -37,7 +37,6 @@
 			bind:at={() => saved.places[saved.part] ?? 0, reach}
 			bind:look
 			choose={(part) => ((look = undefined), library.change(id, { part }))}
-			back={{ href: `/pattern/${id}`, label: 'Whole pattern' }}
 			{saved}
 		/>
 	{/key}

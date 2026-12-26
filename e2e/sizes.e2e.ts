@@ -71,7 +71,7 @@ test('a library pattern changes with its size and its options, and keeps them', 
 	await page.getByRole('button', { name: 'Folded brim' }).click();
 	await page.getByRole('button', { name: 'Create' }).click();
 	await expect(page).toHaveURL(/make/);
-	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('link', { name: /^Back to / }).click();
 	await expect(size(page, /^Adult/)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByRole('button', { name: 'Folded brim' })).toHaveAttribute(
 		'aria-pressed',
