@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { hookIn, HOOKS, sayAmount, USUAL_HOOK, yarnNeeded } from '#lib/core/crochet/amount.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import type { Facts } from '#lib/core/crochet/facts.ts';
@@ -10,16 +11,25 @@
 
 	let {
 		facts,
+		colors,
+		chosen,
 		entry,
 		read,
 		terms
-	}: { facts: Facts; entry?: Entry; read: ReadPattern; terms: Terms } = $props();
+	}: {
+		colors?: Snippet;
+		chosen?: Record<string, string>;
+		facts: Facts;
+		entry?: Entry;
+		read: ReadPattern;
+		terms: Terms;
+	} = $props();
 
 	const notes = $derived(read.pattern.notes);
-	/** The hook the pattern asks for. Without one, a common size stands in until another is chosen. */
+	/** The hook the pattern asks for. Without one, a common size stands in until another is picked. */
 	const asked = $derived(hookIn([...(entry?.needs ?? []), ...notes]));
-	let chosen = $state<number>();
-	const hook = $derived(chosen ?? asked ?? USUAL_HOOK);
+	let picked = $state<number>();
+	const hook = $derived(picked ?? asked ?? USUAL_HOOK);
 	const sizes = $derived([...new Set([...HOOKS, hook])].sort((a, b) => a - b));
 	const need = $derived(yarnNeeded(read.pattern, read.worked, hook));
 	const total = $derived([...need.values()].reduce((a, b) => a + b, 0));
@@ -33,12 +43,13 @@
 		{#each entry.needs as need (need)}<li>{need}</li>{/each}
 	</ul>
 {/if}
+{#if colors && facts.stitches}{@render colors()}{/if}
 {#if facts.yarns.length}
-	<h2>Yarn colors</h2>
+	<h2>{colors ? 'Where each yarn goes' : 'Yarn colors'}</h2>
 	<ul class="yarns">
 		{#each facts.yarns as { code, colour, stitches, parts } (code)}
 			<li>
-				<i style:background={yarnColour(colour)} aria-hidden="true"></i>
+				<i style:background={chosen?.[code] ?? yarnColour(colour)} aria-hidden="true"></i>
 				<div>
 					<b>{colour ? `${colour.charAt(0).toUpperCase()}${colour.slice(1)} (${code})` : code}</b>
 					{#if need.has(code)}<p>About {sayAmount(need.get(code)!)}</p>{/if}
@@ -54,7 +65,7 @@
 	<p class="total">About {sayAmount(total)}{need.size > 1 ? ' altogether' : ''}</p>
 	<label>
 		With a hook of
-		<select value={hook} onchange={(e) => (chosen = +e.currentTarget.value)}>
+		<select value={hook} onchange={(e) => (picked = +e.currentTarget.value)}>
 			{#each sizes as size (size)}<option value={size}>{size} mm</option>{/each}
 		</select>
 	</label>

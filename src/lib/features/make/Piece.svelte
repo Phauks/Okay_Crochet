@@ -145,6 +145,7 @@
 		return shape.into[i].includes(below);
 	}
 
+	let lowered = 0;
 	const want = new Vector3();
 	const centre = new Vector3();
 	const hold = new Vector3();
@@ -196,9 +197,10 @@
 		lamp.position.copy(camera.position);
 		controls.update();
 		const { width, height } = size.current;
-		if (height && camera.aspect !== width / height) {
+		if (height && (camera.aspect !== width / height || lowered !== lower)) {
 			camera.aspect = width / height;
-			if (lower) camera.setViewOffset(width, height, 0, -height * lower, width, height);
+			lowered = lower;
+			camera.setViewOffset(width, height, 0, -height * lower, width, height);
 			camera.updateProjectionMatrix();
 		}
 	});

@@ -43,7 +43,7 @@ export function yarnMesh(
 	const starts = new Set<number>();
 	/** The first ring drawn for each of the strand's points. */
 	const ringOf = new Uint32Array(along.length);
-	const split = fine === 2 ? 2 : 1;
+	const split = fine === 2 ? 3 : 1;
 	const skip = fine === 0 ? 2 : 1;
 	const v = (i: number, k: number) => points[3 * i + k];
 	const n = along.length;
@@ -55,11 +55,18 @@ export function yarnMesh(
 		if (skip > 1 && i % skip && !first && !last) continue;
 		line.push(v(i, 0), v(i, 1), v(i, 2));
 		info.push(along[i], stitch[i]);
-		if (split === 2 && !last) {
+		// Rounds off the bends, passing through the same points.
+		for (let c = 1; c < split && !last; c++) {
+			const t = c / split;
 			const a = first ? i : i - 1;
 			const d = i + 2 >= n || cuts.has(i + 2) ? i + 1 : i + 2;
-			for (let k = 0; k < 3; k++) line.push((9 * (v(i, k) + v(i + 1, k)) - v(a, k) - v(d, k)) / 16);
-			info.push((along[i] + along[i + 1]) / 2, stitch[i]);
+			for (let k = 0; k < 3; k++) {
+				const [w, x, y, z] = [v(a, k), v(i, k), v(i + 1, k), v(d, k)];
+				line.push(
+					x + 0.5 * t * (y - w + t * (2 * w - 5 * x + 4 * y - z + t * (3 * (x - y) + z - w)))
+				);
+			}
+			info.push(along[i] + (along[i + 1] - along[i]) * t, stitch[i]);
 		}
 	}
 

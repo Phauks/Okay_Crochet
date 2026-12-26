@@ -71,9 +71,9 @@ export default defineConfig({
 					'script-src': ['self', 'wasm-unsafe-eval'],
 					'style-src': ['self', 'unsafe-inline'],
 					// Real photos, when asked for, come straight from Wikimedia Commons (library/photos.ts).
-					'img-src': ['self', 'data:', 'blob:', 'https://upload.wikimedia.org'],
+					'img-src': ['self', 'data:', 'blob:'],
 					'font-src': ['self', 'data:'],
-					'connect-src': ['self', 'data:', 'blob:', 'https://commons.wikimedia.org'],
+					'connect-src': ['self', 'data:', 'blob:'],
 					'worker-src': ['self', 'blob:'],
 					'object-src': ['none'],
 					'base-uri': ['self'],
