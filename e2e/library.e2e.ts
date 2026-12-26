@@ -213,7 +213,7 @@ test('shows everything about a pattern before you make it', async ({ page }) => 
 	await page.reload();
 	await expect(time).toHaveText('Time: about 2 hours');
 	await tab('Materials').click();
-	await expect(about.getByText('3.5 mm hook')).toBeVisible();
+	await expect(about.getByText('3.5 mm hook', { exact: true })).toBeVisible();
 	await expect(about.getByText('Cream (B)')).toBeVisible();
 
 	await tab('Instructions').click();

@@ -88,15 +88,7 @@
 			{#if tab === 'overview'}
 				<Overview {facts} {read} {entry} />
 			{:else if tab === 'needs'}
-				<Needs
-					{facts}
-					{entry}
-					{colors}
-					chosen={saved?.colors?.yarns}
-					about={read.pattern.about}
-					notes={read.pattern.notes}
-					terms={words.terms}
-				/>
+				<Needs {facts} {entry} {colors} chosen={saved?.colors?.yarns} {read} terms={words.terms} />
 			{:else if tab === 'steps'}
 				<Steps {read} {facts} {on} terms={words.terms} {...shown} />
 			{:else}

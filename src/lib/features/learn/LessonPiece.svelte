@@ -6,6 +6,7 @@
 	import { layOut } from '#lib/core/crochet/shape.ts';
 	import { readPattern } from '../library/read-pattern.ts';
 	import Piece from '../make/Piece.svelte';
+	import Warmth from '../make/Warmth.svelte';
 	import OneStitch from './OneStitch.svelte';
 
 	let { lesson }: { lesson: Lesson } = $props();
@@ -24,6 +25,8 @@
 	let close = $state(one !== undefined);
 	let made = $state(still ? total : 1);
 	let follow = $state(true);
+	/** Coloring the yarn from the first of it to the newest. */
+	let thread = $state(false);
 	/** The moment of the one stitch, and the one it's moving to. */
 	let at = $state(still && one ? one.moments.findLastIndex((m) => m.step === 0) : 0);
 	// svelte-ignore state_referenced_locally
@@ -91,11 +94,12 @@
 	<div class="view">
 		<Canvas>
 			{#if close && one}
-				<OneStitch stitch={one} {at} {follow} takeOver={() => (follow = false)} />
+				<OneStitch stitch={one} {at} {follow} {thread} takeOver={() => (follow = false)} />
 			{:else}
-				<Piece {shape} {made} {follow} marks={false} takeOver={() => (follow = false)} />
+				<Piece {shape} {made} {follow} {thread} marks={false} takeOver={() => (follow = false)} />
 			{/if}
 		</Canvas>
+		{#if thread}<div class="legend"><Warmth /></div>{/if}
 		<button class="reset" onclick={() => (follow = true)} disabled={follow}>Reset the view</button>
 	</div>
 	{#if one}
@@ -123,7 +127,10 @@
 				</button>
 			</div>
 		{/if}
-		<button onclick={again} disabled={playing}>Watch it again</button>
+		<button aria-pressed={thread} onclick={() => (thread = !thread)}>Yarn path</button>
+		<button class="again" aria-label="Watch it again" onclick={again} disabled={playing}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 10A8 8 0 1 1 4 14" /></svg>
+		</button>
 	</div>
 </div>
 
@@ -145,6 +152,11 @@
 		position: absolute;
 		right: 0.75rem;
 		bottom: 0;
+	}
+	.legend {
+		position: absolute;
+		left: 0.75rem;
+		bottom: 0.25rem;
 	}
 	/* Out of the way until there's something to put back. */
 	.reset:disabled {
@@ -177,7 +189,8 @@
 		background: var(--ground);
 		font-variant-numeric: tabular-nums;
 	}
-	.steps button {
+	.steps button,
+	.again {
 		display: grid;
 		place-items: center;
 		width: 2.75rem;

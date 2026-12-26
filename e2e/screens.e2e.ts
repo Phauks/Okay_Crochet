@@ -143,6 +143,28 @@ test.describe('offline', () => {
 	});
 });
 
+test("follows the yarn's path, and says what the colors mean", async ({ page }) => {
+	await page.goto('/learn/ball/practise');
+	const path = page.getByRole('button', { name: 'Yarn path' });
+	await expect(page.getByText('First yarn')).toBeHidden();
+	await path.click();
+	await expect(path).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByText('First yarn')).toBeInViewport({ ratio: 1 });
+	await path.click();
+	await expect(page.getByText('First yarn')).toBeHidden();
+});
+
+test('says how much yarn to get, for the hook chosen', async ({ page }) => {
+	await page.goto('/library/bear');
+	await page.getByRole('tab', { name: 'Materials' }).click();
+	const total = page.getByText(/altogether/);
+	const before = await total.textContent();
+	const hook = page.getByLabel('With a hook of');
+	await expect(hook).toHaveValue('3.5');
+	await hook.selectOption('6');
+	await expect(total).not.toHaveText(before!);
+});
+
 test('the sidebar folds down to icons, stays usable, and stays folded', async ({ page }, {
 	project
 }) => {
@@ -181,6 +203,20 @@ test('a how-to shows one stitch being made first, a step at a time', async ({ pa
 	await page.goto('/learn/lemon-peel');
 	await expect(page.getByRole('button', { name: 'Watch it again' })).toBeVisible();
 	await expect(one).toBeHidden();
+});
+
+test("a how-to colors the one stitch along the yarn's path", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/learn/double-crochet');
+	const path = page.getByRole('button', { name: 'Yarn path' });
+	await path.click();
+	await expect(path).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByText('First yarn')).toBeInViewport({ ratio: 1 });
+	// Beside the steps, not on a row of its own, which would leave less room for the stitch.
+	const next = await page.getByRole('button', { name: 'Next step' }).boundingBox();
+	expect((await path.boundingBox())!.y).toBeCloseTo(next!.y, 0);
+	await path.click();
+	await expect(page.getByText('First yarn')).toBeHidden();
 });
 
 test('one stitch plays through by itself, once', async ({ page }) => {

@@ -323,6 +323,8 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		else foot = [top[0], top[1] - HEIGHT[made.stitch] * 0.6, top[2]];
 		return { row: r, at: i - rowStart[r], made, top, foot, along, out: outward(i) };
 	});
+	// Rounds were laid out clockwise. A right-handed maker works them the other way, right side out.
+	if (round) for (const s of stitches) for (const v of [s.top, s.foot, s.along, s.out]) v[2] *= -1;
 	return {
 		stitches,
 		rowStart,

@@ -28,6 +28,7 @@
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
 	import Piece from './Piece.svelte';
+	import Warmth from './Warmth.svelte';
 	import { stayAwake } from './stay-awake.ts';
 
 	let {
@@ -72,6 +73,8 @@
 	let playing = $state(false);
 	let follow = $state(true);
 	let marks = $state(false);
+	/** Coloring the yarn along its length, to follow the one strand. */
+	let thread = $state(false);
 	/** The line being changed, or -1. */
 	let editing = $state(-1);
 	/** Choosing a yarn color for this step. */
@@ -398,8 +401,9 @@
 				made={step.start + into}
 				{follow}
 				{marks}
+				{thread}
 				{colors}
-				lower={0.08}
+				lower={thread ? -0.12 : 0.08}
 				takeOver={() => (follow = false)}
 			/>
 		</Canvas>
@@ -407,11 +411,17 @@
 			{#if many && !roomy.current}<div class="parts">{@render every(false)}</div>{/if}
 		</div>
 		<div class="view">
-			{#if !open && !sewing && (playing || into > 0)}<p>{count}</p>{/if}
-			{#if !follow}<button onclick={() => (follow = true)}>Follow the hook</button>{/if}
-			<button class="marks" aria-pressed={marks} onclick={() => (marks = !marks)}>
-				Show shaping
-			</button>
+			<div class="says">
+				{#if !follow}<button onclick={() => (follow = true)}>Follow the hook</button>{/if}
+				{#if !open && !sewing && (playing || into > 0)}<p>{count}</p>{/if}
+				{#if thread}<Warmth />{/if}
+			</div>
+			<div class="shows">
+				<button aria-pressed={thread} onclick={() => ((thread = !thread), (follow = true))}>
+					Yarn path
+				</button>
+				<button aria-pressed={marks} onclick={() => (marks = !marks)}>Show shaping</button>
+			</div>
 		</div>
 	</div>
 
@@ -667,9 +677,28 @@
 	}
 	.view {
 		bottom: 0.75rem;
-		align-items: center;
+		flex-direction: column;
 	}
-	.view p {
+	.says,
+	.shows {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.says {
+		flex-wrap: wrap;
+	}
+	.shows {
+		justify-content: end;
+	}
+	@media (min-width: 34rem) {
+		.view {
+			flex-direction: row;
+			align-items: end;
+			justify-content: space-between;
+		}
+	}
+	.says > p {
 		padding: 0.35rem 0.75rem;
 		border-radius: 0.75rem;
 		background: var(--ground);
@@ -686,9 +715,6 @@
 	}
 	.view button:not([aria-pressed='true']) {
 		background: var(--ground);
-	}
-	.marks {
-		margin-left: auto;
 	}
 	.side {
 		grid-row: 1 / -1;
