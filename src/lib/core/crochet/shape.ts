@@ -4,6 +4,7 @@
  * more stitches than the round below push it flat or wide, fewer pull it in. A closed piece is
  * puffed out a little, as stuffing would.
  */
+import { cornerSpaces } from './corners.ts';
 import type { Made, MadeRow, Stitch } from './pattern.ts';
 
 export type Vec = [number, number, number];
@@ -29,10 +30,19 @@ export interface Shape {
 	/** The stitches each one is worked into, by index in `stitches`. */
 	into: number[][];
 	round: boolean;
+	/** Flat, open work, whose holes should be seen through. */
+	open: boolean;
 }
 
 const WIDTH = 1;
-const HEIGHT: Record<Stitch, number> = { ch: 0.7, slst: 0.4, sc: 0.95, hdc: 1.3, dc: 1.8, tr: 2.5 };
+export const HEIGHT: Record<Stitch, number> = {
+	ch: 0.7,
+	slst: 0.4,
+	sc: 0.95,
+	hdc: 1.3,
+	dc: 1.8,
+	tr: 2.5
+};
 const TURNS = 260;
 
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -46,11 +56,22 @@ const unit = (a: Vec): Vec => {
 	return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+/**
+ * How tall each stitch of a row stands. A bobble beside shorter stitches is held down to their
+ * height, which is what makes it stand out.
+ */
+function heights(row: MadeRow): number[] {
+	const plain = row.made.filter((m) => !m.bunch && m.kind !== 'chain' && !m.travel);
+	const beside = plain.length ? Math.max(...plain.map((m) => HEIGHT[m.stitch])) : Infinity;
+	return row.made.map((m) => (m.bunch ? Math.min(HEIGHT[m.stitch], beside) : HEIGHT[m.stitch]));
+}
+
 /** A chain is shorter along the row than a stitch is wide. */
 const CHAIN = 0.75;
 /** Several stitches around one chain space sit closer together. */
 const CLOSE = 0.6;
-const wide = (m: Made) => (m.stitch === 'ch' ? CHAIN : m.space ? CLOSE : WIDTH);
+const wide = (m: Made) =>
+	m.stitch === 'ch' ? CHAIN : m.bunch ? WIDTH : m.space || m.gap ? CLOSE : WIDTH;
 
 /** Whether it's open work in the round that lies flat: chain spaces, and enough stitches to reach all the way around. */
 function isLace(rows: readonly MadeRow[]): boolean {
@@ -62,7 +83,7 @@ function isLace(rows: readonly MadeRow[]): boolean {
 	return around > 0.7 * 2 * Math.PI * out;
 }
 const tallest = (r: MadeRow) =>
-	Math.max(0.4, ...r.made.filter((m) => m.kind !== 'chain').map((m) => HEIGHT[m.stitch]));
+	Math.max(0.4, ...heights(r).filter((_, i) => r.made[i].kind !== 'chain' && !r.made[i].travel));
 
 /** What a stitch hangs from, where several around one chain space are shared out along it. */
 function placesOf(row: MadeRow, i: number): number[] {
@@ -120,6 +141,87 @@ function laceRound(
 		);
 	});
 }
+/** What the first real stitch from here on is worked into, round past the start if need be. */
+function intoAfter(made: readonly Made[], i: number): number[] {
+	for (let k = 0; k < made.length; k++) {
+		const m = made[(i + k) % made.length];
+		if (!m.travel && m.into.length) return m.into;
+	}
+	return [];
+}
+
+/**
+ * How many sides a flat piece has, when its corners sit on top of each other round after round, as
+ * a granny square's do.
+ */
+function sidesOf(rows: readonly MadeRow[]): number {
+	const rounds = rows.filter((r) => r.kind === 'round');
+	if (rounds[0]?.start !== 'ring' || rounds.length < rows.length - 1) return 0;
+	const corners = rounds.map((r) => cornerSpaces(r.made));
+	// A last round without chains, such as an edging, keeps the shape it's worked into.
+	const last = corners.findLastIndex((c) => c.length > 0);
+	const k = corners[last]?.length ?? 0;
+	if (k < 3 || k > 8 || last < rounds.length - 2) return 0;
+	if (last === 0) return k === 4 ? k : 0;
+	const stacked = corners.slice(1, last + 1).filter((c, i) => {
+		const below = corners[i];
+		return (
+			c.length === k &&
+			(below.length !== k ||
+				c.every(({ start, of }) => {
+					const { made } = rounds[i + 1];
+					const [into] = intoAfter(made, start + of);
+					return below.some((b) => into >= b.start && into < b.start + b.of);
+				}))
+		);
+	}).length;
+	return stacked >= last / 2 && corners[last].length === k ? k : 0;
+}
+
+/** How far outside the round below a slip stitch that travels along it sits. */
+const ALONG = 0.6;
+/** How much of a corner's point is rounded off. */
+const TIP = 0.3;
+
+/** A round with corners, pinned out with straight sides. `turn` is where its first corner points. */
+function sidedRound(
+	row: MadeRow,
+	corners: readonly number[],
+	turn: number,
+	apothem: number
+): Vec[] {
+	const n = row.made.length;
+	const k = corners.length;
+	/** How far along the round the middle of each stitch is, travelling stitches aside. */
+	let along = 0;
+	const at = row.made.map((m) => {
+		if (m.travel) return along;
+		const w = wide(m);
+		along += w;
+		return along - w / 2;
+	});
+	const placeOf = (i: number) => {
+		const low = Math.floor(i);
+		return low + 1 < n ? at[low] + (at[low + 1] - at[low]) * (i - low) : at[low];
+	};
+	const marks = corners.map(placeOf);
+	const point = (c: number) => polar(turn + (c / k) * 2 * Math.PI, apothem / Math.cos(Math.PI / k));
+	return at.map((a) => {
+		let c = marks.findLastIndex((m) => m <= a);
+		if (c < 0) c = k - 1;
+		const from = marks[c];
+		const to = c + 1 < k ? marks[c + 1] : marks[0] + along;
+		const t = ((a < from ? a + along : a) - from) / (to - from);
+		const [p, q] = [point(c), point(c + 1)];
+		const x = p[0] + (q[0] - p[0]) * t;
+		const z = p[2] + (q[2] - p[2]) * t;
+		// Yarn can't turn a square corner in one chain, so the very tip is rounded off.
+		const l = Math.hypot(x, z);
+		const most = apothem / Math.cos(Math.PI / k) - TIP;
+		return l > most ? [(x / l) * most, 0, (z / l) * most] : [x, 0, z];
+	});
+}
+
 const polar = (a: number, r: number): Vec => [r * Math.cos(a), 0, r * Math.sin(a)];
 
 export function layOut(rows: readonly MadeRow[]): Shape {
@@ -129,11 +231,16 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		rowStart.push(total);
 		total += r.made.length;
 	}
-	if (total === 0) return { stitches: [], rowStart, radius: 1, into: [], round: true };
+	if (total === 0) return { stitches: [], rowStart, radius: 1, into: [], round: true, open: false };
 	const round = rows.some((r) => r.kind === 'round');
 	/** A chain joined into a loop, with every round worked on from it, which makes a tube. */
 	const hoop = round && rows[0].kind === 'chain' && rows[1]?.start === 'previous';
-	const lace = isLace(rows);
+	const sides = sidesOf(rows);
+	const lace = sides > 0 || isLace(rows);
+	/** Which way the corners of the round below point, by the stitches each one covers. */
+	let pointing: { from: number; to: number; angle: number }[] = [];
+	/** Where a round with corners is held, once it's laid out. */
+	const pins: (Vec | undefined)[] = [];
 	/** A chain joined into a small ring, with the first round worked into the middle of it. */
 	const loop = round && !hoop && rows[0].kind === 'chain' && rows[1]?.start === 'ring';
 	/** Half the length of the chain an oval grows around. */
@@ -154,7 +261,8 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 	let radius = 0;
 	rows.forEach((row, r) => {
 		const n = row.made.length;
-		const tall = Math.max(...row.made.map((m) => HEIGHT[m.stitch]), 0.4);
+		const high = heights(row);
+		const tall = Math.max(...high, 0.4);
 		const next = Math.max((n * WIDTH - spine * 4) / (2 * Math.PI), 0.5);
 		if (round)
 			y -=
@@ -169,6 +277,9 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		const strand = strands.length > 1 ? strands.findLastIndex((s) => s <= r) : -1;
 		reach.push((reach.at(-1) ?? 0) + (row.kind === 'chain' ? 0.5 : tallest(row)));
 		let guess: Vec[] | undefined;
+		if (sides) guess = cornered(row, r);
+		if (guess)
+			guess.forEach((p, i) => (pins[rowStart[r] + i] = row.made[i].travel ? undefined : [...p]));
 		row.made.forEach((m, i) => {
 			const me = P.length;
 			// A turned row starts where the last one ended, so its first stitch goes into the last one made.
@@ -194,7 +305,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 				const lean = (strand - (strands.length - 1) / 2) * 0.8 + Math.PI / 2;
 				const start = strands[strand];
 				const reach = (r === start ? i : rows[start].made.length - 2 - i) * WIDTH;
-				const beside = r === start ? 0 : HEIGHT[m.stitch];
+				const beside = r === start ? 0 : high[i];
 				P.push([
 					reach * Math.cos(lean) - beside * Math.sin(lean),
 					reach * Math.sin(lean) + beside * Math.cos(lean),
@@ -235,7 +346,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 			}
 			if (i > 0)
 				links.push([me - 1, me, lace || loop ? (wide(row.made[i - 1]) + wide(m)) / 2 : WIDTH, 0.5]);
-			for (const k of into) links.push([k, me, HEIGHT[m.stitch], into.length > 1 ? 0.35 : 0.5]);
+			for (const k of into) links.push([k, me, high[i], into.length > 1 ? 0.35 : 0.5]);
 		});
 		if ((row.kind === 'round' || ((hoop || loop) && r === 0)) && n > 2) {
 			// The round closes at its first real stitch, past any that only led there.
@@ -247,6 +358,49 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		}
 	});
 
+	/** Lays out a round with corners, over the ones below. */
+	function cornered(row: MadeRow, r: number): Vec[] | undefined {
+		if (row.kind !== 'round') return undefined;
+		const n = row.made.length;
+		const spaces = cornerSpaces(row.made).map(({ start, of }) => ({
+			from: start,
+			to: start + of - 1,
+			angle: 0
+		}));
+		// An edging goes round a corner with the stitches that go into it.
+		const found =
+			spaces.length === sides
+				? spaces
+				: pointing.flatMap(({ from, to, angle }) => {
+						const some = row.made.flatMap((m, i) =>
+							m.into[0] >= from && m.into[0] <= to ? [i] : []
+						);
+						// Shared between the start and the end of the round, it's at the end.
+						const split = some.length > 0 && some.at(-1)! - some[0] > n / 2;
+						const all = split ? some.filter((i) => i > n / 2) : some;
+						return all.length ? [{ from: all[0], to: all.at(-1)!, angle }] : [];
+					});
+		if (found.length !== sides) return undefined;
+		found.sort((a, b) => a.from - b.from);
+		const [first] = found;
+		const [foot] = intoAfter(row.made, first.to + 1);
+		const over = pointing.find((c) => foot >= c.from && foot <= c.to);
+		const below = P[(rowStart[r - 1] ?? 0) + foot];
+		const turn =
+			first.angle ||
+			(over?.angle ??
+				(row.start !== 'ring' && below
+					? Math.atan2(below[2], below[0])
+					: Math.PI / 2 + Math.PI / sides));
+		pointing = found.map((c, i) => ({ ...c, angle: turn + (i / sides) * 2 * Math.PI }));
+		return sidedRound(
+			row,
+			found.map((c) => (c.from + c.to) / 2),
+			turn,
+			reach[r]
+		);
+	}
+
 	const counts = rows.map((r) => r.made.length);
 	const widest = Math.max(...counts);
 	const stuffed = round && counts.at(-1)! < widest * 0.7;
@@ -254,8 +408,20 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		const s = rowStart[r];
 		const n = counts[r];
 		const k = i - s;
+		const { made } = rows[r];
+		if (lace && made[k].travel) {
+			// Slip stitches that only lead to the start of a round aren't part of its circle.
+			const led = made[k - 1]?.travel;
+			return [led ? i - 1 : i, made[k + 1]?.travel || (!led && k + 1 < n) ? i + 1 : i];
+		}
+		const first = lace
+			? Math.max(
+					0,
+					made.findIndex((m) => !m.travel)
+				)
+			: 0;
 		return rows[r].kind === 'round' || ((hoop || loop) && r === 0)
-			? [s + ((k - 1 + n) % n), s + ((k + 1) % n)]
+			? [k <= first ? s + n - 1 : i - 1, k === n - 1 ? s + first : i + 1]
 			: [s + Math.max(0, k - 1), s + Math.min(n - 1, k + 1)];
 	};
 	const rowOf: number[] = rows.flatMap((r, i) => r.made.map(() => i));
@@ -294,6 +460,20 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 			P.forEach((p, i) => {
 				const { stitch, travel } = rows[rowOf[i]].made[i - rowStart[rowOf[i]]];
 				const l = Math.hypot(p[0], p[2]);
+				// A slip stitch along the round below sits just outside what it goes into.
+				const [on] = travel ? parents[i] : [];
+				if (on !== undefined) {
+					const from = Math.hypot(P[on][0], P[on][2]) || 1;
+					p[0] = P[on][0] * (1 + ALONG / from);
+					p[2] = P[on][2] * (1 + ALONG / from);
+					return;
+				}
+				const pin = pins[i];
+				if (pin) {
+					p[0] = pin[0];
+					p[2] = pin[2];
+					return;
+				}
 				if (stitch === 'ch' || travel || stitch === 'slst' || l < 1e-6) return;
 				const to = 1 + (reach[rowOf[i]] / l - 1) * 0.5;
 				p[0] *= to;
@@ -330,6 +510,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		rowStart,
 		radius: Math.max(...P.map((p) => Math.hypot(...p))) + 1,
 		into: parents,
-		round
+		round,
+		open: lace
 	};
 }

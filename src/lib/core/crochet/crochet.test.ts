@@ -35,7 +35,7 @@ describe('reading', () => {
 		expect(part.counts).toEqual([below, below, made]);
 	});
 	it('flags what it cannot read instead of guessing', () => {
-		expect(parseLine('Rnd 4: bobble in next st, sc 3 (4)').unread).toBe('bobble in next st');
+		expect(parseLine('Rnd 4: cl in next st, sc 3 (4)').unread).toBe('cl in next st');
 	});
 	it('flags a round it cannot make out, rather than taking it for a note', () => {
 		expect(counts('Rnd 1: 6 sc in MR (6)\nRnd ix x 6010)')[0].problems).toEqual([

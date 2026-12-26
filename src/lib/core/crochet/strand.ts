@@ -5,7 +5,7 @@
  * really does go through the loop it should.
  */
 import type { Stitch } from './pattern.ts';
-import type { Placed, Shape, Vec } from './shape.ts';
+import { HEIGHT, type Placed, type Shape, type Vec } from './shape.ts';
 
 export interface Strand {
 	/** Points along the yarn, three numbers each. */
@@ -55,6 +55,10 @@ const straighten = (t: number) => (t > 0 && t < 1 ? t * (2 - t) : t);
 /** How many times the hook pulls through before a stitch is done, and how often the yarn goes round it first. */
 const PULLS: Record<Stitch, number> = { ch: 0, slst: 0, sc: 1, hdc: 1, dc: 2, tr: 3 };
 const WRAPS: Record<Stitch, number> = { ch: 0, slst: 0, sc: 0, hdc: 1, dc: 1, tr: 2 };
+
+/** How far a bobble and the like stand out at the least, and how much of their width they spread. */
+const PROUD = { bobble: 0.35, cluster: 0.25, puff: 0.3, popcorn: 0.55 };
+const FAN = 0.5;
 
 /** Which way is along, up and towards the person making it. */
 export interface Frame {
@@ -177,7 +181,7 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			// The end of a row, or up to a taller round: a few chains to get there.
 			const start = joinAfter(i - 1);
 			const gap = far(start, from);
-			if (gap > 4) {
+			if (gap > 4 || s.made.fresh) {
 				cuts.push(guide.length);
 				way = (side) => [add(add(from, f.v, -0.3), f.w, side * 0.1)];
 			} else if (gap > 0.35 || s.made.chains) {
@@ -216,25 +220,44 @@ export function strandOf(shape: Shape, most = 20): Strand {
 
 		const tall = Math.max(far(s.top, s.foot), 0.5);
 		const ring = !shape.into[i].length;
-		const holes: { at: Vec; u: Vec }[] = ring
+		const { bunch } = s.made;
+		let holes: { at: Vec; u: Vec }[] = ring
 			? [{ at: add(s.foot, f.v, -0.1), u: f.u }]
 			: shape.into[i].map((k) => {
 					const b = stitches[k];
 					const under = b.made.stitch === 'ch' ? 0 : -0.26;
 					return { at: add(b.top, frames[k].v, under), u: f.u };
 				});
+		// Between two groups it goes in the gap, under the tops of the stitches either side.
+		if (s.made.gap && holes.length > 1)
+			holes = [{ at: add(mix(holes[0].at, holes[1].at, 0.5), f.v, -0.3), u: f.u }];
+		if (bunch) holes = Array.from({ length: bunch.of }, () => holes[0]);
+		// Held down to the height of its neighbours, a bobble has to bow outwards. Toys are made with
+		// the outside facing you. In rows it goes out the back, which is why bobbles are made on the
+		// wrong side, except for a popcorn, which folds towards you.
+		const bow = bunch
+			? Math.max(PROUD[bunch.kind], Math.sqrt(tall * Math.max(0, HEIGHT[stitch] - tall))) *
+				(shape.round || bunch.kind === 'popcorn' ? 1 : -1)
+			: 0;
+		// A puff's long loops that go out the back are laid from that side, so they don't cross the last.
+		const front = bunch && bow < 0 && stitch === 'hdc' ? -1 : 1;
 		// Stitches sharing a hole sit side by side in it.
 		const share = s.made.share ? (s.made.share.at - (s.made.share.of + 1) / 2) * 0.3 : 0;
 		/** A point in this stitch: along from its middle, how far up, and out towards the maker. */
 		const inside =
-			(foot: Vec, top: Vec) =>
+			(foot: Vec, top: Vec, fan?: number) =>
 			(x: number, y: number, z: number): Vec => {
 				const all = add(top, foot, -1);
 				const rise = dot(all, f.v);
 				const t = y / tall;
 				const lean = add(all, f.v, -rise);
 				const at = add(add(foot, f.v, rise * t), lean, straighten(t));
-				return add(add(at, f.u, x), f.w, z);
+				const out = fan !== undefined ? Math.sin(Math.PI * Math.min(1, Math.max(0, t))) : 0;
+				return add(
+					add(at, f.u, x + out * (fan ?? 0) * FAN),
+					f.w,
+					z * front + out * bow * (1 - 0.35 * (fan ?? 0) ** 2)
+				);
 			};
 		/** Under where its last loop comes up, so that loop is caught however far the stitch leans. */
 		const top = add(to, f.u, -COLUMN);
@@ -256,12 +279,14 @@ export function strandOf(shape: Shape, most = 20): Strand {
 		}
 		const pulls = PULLS[stitch];
 		const many = holes.length;
+		/** Each loop of a bunch is a little higher than the last, but all end just under the top. */
+		const drop = bunch ? 0.3 / many : 0.24;
 		/** How high each pull happens. The last is just under the top. */
 		const level = (p: number) => (tall - 0.12) * (p / pulls);
 		holes.forEach((hole, h) => {
 			const aside = many > 1 ? (h / (many - 1) - 0.5) * 0.3 : 0;
-			const at = inside(hole.at, top);
-			const lift = many > 1 ? -0.24 * (many - 1 - h) : 0;
+			const at = inside(hole.at, top, bunch ? (h / (many - 1)) * 2 - 1 : undefined);
+			const lift = many > 1 ? -drop * (many - 1 - h) : 0;
 			// Round the hook first, for the taller stitches: once for each pull that needs it.
 			for (let k = 0; k < WRAPS[stitch]; k++) {
 				const y = level(WRAPS[stitch] - k) + lift - 0.05;
@@ -274,7 +299,8 @@ export function strandOf(shape: Shape, most = 20): Strand {
 					at(COLUMN + 0.12, y - 0.1, -0.36)
 				);
 			}
-			const x = share + aside;
+			// A bobble's many loops keep to one side, clear of where the next stitch goes in.
+			const x = share + aside - (bunch && bunch.kind !== 'popcorn' ? 0.15 : 0);
 			// Through the hole and up as a loop, over, and back out the way it came.
 			const y1 = level(1) + lift - (WRAPS[stitch] ? 0.32 : 0.16);
 			// Around a space, it keeps clear of the chains in front and behind until it's past them.
@@ -326,9 +352,18 @@ export function strandOf(shape: Shape, most = 20): Strand {
 				loop(y0 + 0.1, level(p + 1) + lift - (WRAPS[stitch] > p ? 0.32 : 0.16), false);
 				put(i, at(COLUMN + 0.1, y0 - 0.2, -0.36));
 			}
+			// The parts of a popcorn are whole stitches, so each has a top of its own, folded forwards.
+			if (bunch?.kind === 'popcorn' && h < many - 1)
+				put(
+					i,
+					at(COLUMN - 0.12, tall - 0.1, 0.1),
+					at(COLUMN - 0.2, tall - 0.05, 0.95),
+					at(COLUMN + 0.2, tall - 0.05, 0.95),
+					at(COLUMN + 0.12, tall - 0.1, 0.1)
+				);
 		});
 		const at = inside(holes.at(-1)!.at, top);
-		const y = tall - 0.5 - (many - 1) * 0.24 - (stitch === 'hdc' ? 0.18 : 0);
+		const y = tall - (bunch ? 0.3 : 0.5 + (many - 1) * drop) - (stitch === 'hdc' ? 0.18 : 0);
 		way = (side) => [at(COLUMN, y, -0.36 + side * 0.02), at(0.2, y + 0.1, side * 0.1)];
 	}
 	// The last loop, and the end pulled through it.

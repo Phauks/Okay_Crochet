@@ -5,6 +5,7 @@
 import type { Entry } from '../../library/entry.ts';
 import type { Vec } from '../shape.ts';
 import type { Bead, Finished } from './finished.ts';
+import { grannySquare } from '../granny.ts';
 import { page, rounds } from './rounds.ts';
 
 const SOURCE =
@@ -16,6 +17,49 @@ const FLAT_FROM: Vec = [0.12, 0.2, 1];
 
 const eyes = (x: number, y: number, z: number, size = 0.55): Bead[] =>
 	[-x, x].map((s) => ({ at: [s, y, z], size, colour: '#2a2430' }));
+
+const BOBBLE =
+	'Bobble: [yo, insert hook in st, yo and pull up a loop, yo and pull through 2 loops] 5 times in same st, yo and pull through all 6 loops.';
+
+/** Rows of bobbles, each between the ones below, with a plain row after every one. */
+function bobbleRows(rows: number): string {
+	const row = (n: number) =>
+		n % 2
+			? 'sc in each st across'
+			: n % 4
+				? 'sc in next 3 sts, *bobble in next st, sc in next 3 sts; rep from * across'
+				: 'sc in next st, *bobble in next st, sc in next 3 sts; rep from * 3 more times, bobble in next st, sc in next st';
+	const lines = Array.from({ length: rows - 1 }, (_, i) => {
+		const last = i + 2 === rows;
+		return `Row ${i + 2}: Ch 1, ${row(i + 2)}${last ? '' : ', turn'}. (19)${last ? '. Fasten off and weave in the ends.' : ''}`;
+	});
+	return `${BOBBLE}\nCh 20.\nRow 1: With A, sc in 2nd ch from hook and in each ch across, turn. (19)\n${lines.join('\n')}`;
+}
+
+/** A ball a little longer than it's wide, with a bobble in every other stitch of every other round. */
+const FLEECE = [
+	BOBBLE,
+	'Rnd 1: With A, 6 sc in MR (6)',
+	'Rnd 2: (inc) x 6 (12)',
+	'Rnd 3: (1 sc, inc) x 6 (18)',
+	'Rnd 4: (sc, bobble) x 9 (18)',
+	'Rnd 5: (2 sc, inc) x 6 (24)',
+	'Rnd 6: (sc, bobble) x 12 (24)',
+	'Rnd 7: (3 sc, inc) x 6 (30)',
+	'Rnd 8: (sc, bobble) x 15 (30)',
+	'Rnd 9: (4 sc, inc) x 6 (36)',
+	...[10, 12, 14, 16].flatMap((n) => [
+		`Rnd ${n}: (${n % 4 ? 'sc, bobble' : 'bobble, sc'}) x 18 (36)`,
+		...(n < 16 ? [`Rnd ${n + 1}: sc in each st around (36)`] : [])
+	]),
+	'Rnd 17: (4 sc, dec) x 6 (30)',
+	'Rnd 18: (sc, bobble) x 15 (30)',
+	'Rnd 19: (3 sc, dec) x 6 (24)',
+	'Rnd 20: (sc, bobble) x 12 (24)',
+	'Rnd 21: (2 sc, dec) x 6 (18)',
+	'Rnd 22: (1 sc, dec) x 6 (12)',
+	`Rnd 23: (dec) x 6 (6). ${STUFF}`
+].join('\n');
 
 type Own = Omit<Entry, 'source' | 'terms'> & { text: string; finished?: Finished };
 
@@ -858,6 +902,72 @@ Rnds 15-19 (17-22, 20-26, 21-27): hdc in each st around (56 (64, 72, 80)). Faste
 			]
 		]),
 		finished: { parts: [{ turn: [0, 0, -30] }], from: FLAT_FROM }
+	},
+	{
+		id: 'granny-square',
+		name: 'Granny square',
+		what: 'The classic open square, in yellow, pink and blue. One makes a coaster, and many sewn together make a blanket.',
+		groups: ['Home', 'Baby'],
+		words: 'blanket afghan throw motif patchwork coaster cushion bag vintage retro scraps',
+		size: 'About 5 inches square',
+		needs: ['Medium (worsted) yarn in three colors', '5 mm hook', 'Yarn needle'],
+		text: page({ A: 'yellow', B: 'pink', C: 'blue' }, [
+			['Square', grannySquare(5, ['A', 'B', 'C', 'A', 'B'], 'Fasten off and weave in the ends.')]
+		]),
+		finished: { from: [0.05, 1, 0.3] }
+	},
+	{
+		id: 'bobble-scrubber',
+		name: 'Bobble scrubber',
+		what: 'A small, thick pink cloth with soft bumps for scrubbing.',
+		groups: ['Home', 'Baby'],
+		words:
+			'washcloth dishcloth facecloth flannel bath spa kitchen cotton cloth square texture gift',
+		size: 'About 5 inches square',
+		needs: ['Medium (worsted) cotton yarn', '4.5 mm hook', 'Yarn needle'],
+		text: page({ A: 'pink' }, [['Cloth', bobbleRows(19)]]),
+		// From one side, so the bumps catch the light.
+		finished: { from: [0.8, 0.7, 1] }
+	},
+	{
+		id: 'woolly-sheep',
+		name: 'Woolly sheep',
+		what: 'A white sheep with a bobbly fleece and a black face.',
+		groups: ['Toys', 'Baby'],
+		words: 'lamb farm animal easter spring wool bobble',
+		size: 'About 4 inches long',
+		needs: [...TOY, 'Two 6 mm safety eyes, or white yarn to sew them'],
+		text: page(
+			{ A: 'white', B: 'black' },
+			[
+				['Body', FLEECE],
+				['Head', rounds([6, 12, 18, [18, 5]], { yarn: 'B', last: `Stuff it firmly. ${SEW}` })],
+				['Ears (make 2)', rounds([5, 10, 10], { yarn: 'B', last: `Press flat. ${SEW}` })],
+				['Legs (make 4)', rounds([6, 12, [12, 4]], { yarn: 'B', last: `Stuff them. ${SEW}` })]
+			],
+			[
+				'Put the eyes in the head between rounds 4 and 5, 6 stitches apart, before you stuff it.',
+				'Sew the open end of the head to the front of the body.',
+				'Sew an ear to each side of the head.',
+				'Sew the four legs under the body.'
+			]
+		),
+		finished: {
+			parts: [
+				{ turn: [90, 0, 0] },
+				{ at: [0, 2.6, 11.4], turn: [68, 0, 0] },
+				{ at: [-3.9, 4.6, 10.6], turn: [0, 0, 118], squash: [1, 1.2, 0.5] },
+				{ at: [3.9, 4.6, 10.6], turn: [0, 0, -118], squash: [1, 1.2, 0.5] },
+				...[
+					[-3, 4.4],
+					[3, 4.4],
+					[-3, -4.4],
+					[3, -4.4]
+				].map(([x, z]) => ({ at: [x, -7.6, z] as Vec, turn: [180, 0, 0] as Vec }))
+			],
+			beads: eyes(1.7, 4.6, 13.6, 0.6).map((b) => ({ ...b, colour: '#ffffff' })),
+			from: [0.8, 0.35, 1]
+		}
 	}
 ];
 

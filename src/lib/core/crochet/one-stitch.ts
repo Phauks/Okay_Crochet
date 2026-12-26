@@ -124,6 +124,10 @@ class Work {
 	x = 0;
 	hole: Point = holeAt(0);
 	ring?: number;
+	/** Which side of a bunch is being made, from the middle of it. */
+	fan?: number;
+	/** The side each loop was made on, for a bunch closed all at once. */
+	readonly #sides = new Map<number, number>();
 
 	constructor(height: number, loops: number, live: boolean) {
 		this.#height = height;
@@ -153,7 +157,9 @@ class Work {
 	#space(first: number) {
 		this.#on.forEach((n, i) => {
 			const l = this.#loops[n];
-			if (l.is === 'held' || l.is === 'over') this.#loops[n] = { ...l, at: first + i * 0.4 };
+			// Many loops sit closer together, so the hook still holds them all.
+			const gap = Math.min(0.4, 1.4 / this.#on.length);
+			if (l.is === 'held' || l.is === 'over') this.#loops[n] = { ...l, at: first + i * gap };
 		});
 	}
 	moment(step: number) {
@@ -176,6 +182,7 @@ class Work {
 		this.rest(step);
 	}
 	#over(step: number) {
+		if (this.fan !== undefined) this.#sides.set(this.#made, this.fan);
 		this.#loops[this.#made++] = { is: 'over', at: 0.2 };
 		this.moment(step);
 	}
@@ -205,22 +212,28 @@ class Work {
 		this.#on.splice(0, count).forEach((k) => {
 			const l = this.#loops[k];
 			const own = l.is === 'held' ? l.hole : undefined;
-			const foot = own ? own[0] : lean(low);
+			const foot = own ? own[0] : this.fan === undefined || l.is !== 'held' ? lean(low) : l.from[0];
+			const fan = this.fan ?? this.#sides.get(k);
+			// Part of a bunch bows out to its own side.
+			const [aside, proud] = [fan ?? 0, fan === undefined ? 0 : 0.3];
 			const shape: Point[] =
 				link && k === this.#before
 					? this.#link(high)
 					: l.is === 'over'
-						? this.#bar(lean((low + high) / 2), (low + high) / 2)
+						? this.#bar(
+								lean((low + high) / 2) + (this.fan === undefined ? aside : 0),
+								(low + high) / 2
+							)
 						: [
 								[foot + 0.09, low + 0.12, 0.13],
-								[lean(high) + 0.32, high - 0.28, 0.17],
+								[lean(high) + 0.32 + aside, high - 0.28, 0.17 + proud],
 								[lean(high), high - 0.08, -0.05],
-								[lean(high) - 0.32, high - 0.28, 0.17],
+								[lean(high) - 0.32 + aside, high - 0.28, 0.17 + proud],
 								[foot - 0.09, low + 0.12, 0.13]
 							];
 			this.#loops[k] = { is: 'set', shape, ...(own && { hole: own }) };
 		});
-		const end = link ? this.#end : lean(high);
+		const end = link ? this.#end : lean(high) + (this.fan ?? 0);
 		this.#on.unshift(n);
 		this.#loops[n] = { is: 'held', at: 0, from: [end, high, 0.02] };
 		this.#tip = this.#resting(high + 0.42);
@@ -239,6 +252,52 @@ class Work {
 	}
 	catch(step: number) {
 		this.#over(step);
+	}
+	/** Takes the hook out, leaving its loop standing. */
+	letGo(step: number, tip: Point) {
+		const [live] = this.#on;
+		const [x, y, z] = [this.#end, this.#height, 0.05];
+		this.#on = [];
+		this.#loops[live] = {
+			is: 'set',
+			shape: [
+				[x + 0.08, y, z - 0.1],
+				[x + 0.2, y + 0.4, z - 0.06],
+				[x, y + 0.72, z],
+				[x - 0.2, y + 0.4, z + 0.06],
+				[x - 0.08, y, z + 0.1]
+			]
+		};
+		this.#tip = tip;
+		this.moment(step);
+	}
+	/** Puts the loop that was let go back on the hook. */
+	pickUp(step: number) {
+		this.#on = [this.#made - 1];
+		this.#loops[this.#made - 1] = { is: 'held', at: 0.4, from: [this.#end, this.#height, 0.02] };
+		this.moment(step);
+	}
+	/** Draws that loop through what the hook is in, which folds everything made so far together. */
+	fold(step: number) {
+		for (let k = 0; k < this.#made - 1; k++) {
+			const l = this.#loops[k];
+			if (l.is !== 'set' || k === 0) continue;
+			this.#loops[k] = {
+				...l,
+				shape: l.shape.map(([x, y, z]): Point => {
+					const up = Math.max(0, y) / this.#height;
+					return [x * 0.5, y, z + 0.75 * Math.sin(Math.PI * Math.min(1, up)) + 0.1];
+				})
+			};
+		}
+		this.#loops[this.#made - 1] = {
+			is: 'held',
+			at: 0.5,
+			from: [-0.3, this.#height, 0.1]
+		};
+		this.x = 0;
+		this.#tip = this.#resting();
+		this.rest(step);
 	}
 	/** Starts a new stitch from the loop that's on the hook now. */
 	fresh() {
@@ -322,6 +381,59 @@ function decrease(): OneStitch {
 	return { moments: w.moments, height: 1, on: 'rows' };
 }
 
+/** Where each of `of` parts of a bunch leans, from the right to the left. */
+const fans = (of: number) => Array.from({ length: of }, (_, i) => 0.36 - (i / (of - 1)) * 0.72);
+
+function bobble(of: number): OneStitch {
+	const w = new Work(2, of * 3 + 2, true);
+	w.rest(0);
+	fans(of).forEach((fan, i) => {
+		const [first, second] = i ? [2, 2] : [0, 1];
+		w.fan = fan;
+		w.wrap(first);
+		w.into(first, holeAt(0));
+		w.pullUp(first);
+		w.through(second, 2, 0, 1);
+	});
+	w.fan = 0;
+	w.through(3, of + 1, 1, 2, true);
+	return { moments: w.moments, height: 2, on: 'rows' };
+}
+
+function puff(of: number): OneStitch {
+	const w = new Work(1.45, of * 2 + 2, true);
+	w.rest(0);
+	fans(of).forEach((fan, i) => {
+		w.fan = fan;
+		w.wrap(i ? 1 : 0);
+		w.into(i ? 1 : 0, holeAt(0));
+		w.pullUp(i ? 1 : 0);
+	});
+	w.fan = undefined;
+	w.through(2, of * 2 + 1, 0, 1.45, true);
+	return { moments: w.moments, height: 1.45, on: 'rows' };
+}
+
+function popcorn(of: number): OneStitch {
+	const w = new Work(2, of * 4 + 1, true);
+	const wide = 0.42;
+	w.rest(0);
+	for (let i = 0; i < of; i++) {
+		w.top(0.5 - i * wide, 0.5 - (i + 1) * wide);
+		w.wrap(0);
+		w.into(0, holeAt(0));
+		w.pullUp(0);
+		w.through(0, 2, 0, 1);
+		w.through(0, 2, 1, 2, true);
+	}
+	const first: Point = [0.3, 1.95, 0];
+	w.letGo(1, [0.9, 2.9, 1]);
+	w.into(1, first);
+	w.pickUp(2);
+	w.fold(3);
+	return { moments: w.moments, height: 2, on: 'rows' };
+}
+
 function chain(): OneStitch {
 	const w = new Work(0, 2, true);
 	w.rest(0);
@@ -368,7 +480,10 @@ const MAKERS: Record<string, () => OneStitch> = {
 	'double-crochet': () => tall(2, 1),
 	'treble-crochet': () => tall(2.8, 2),
 	increase,
-	decrease
+	decrease,
+	bobble: () => bobble(5),
+	'puff-stitch': () => puff(5),
+	popcorn: () => popcorn(5)
 };
 
 /** The making of one stitch, for a lesson that teaches a stitch. */

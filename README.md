@@ -9,6 +9,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 - **A library to search**, with favorites and categories of your own. Its patterns were written for this app. Every pattern shows its finished piece, drawn from its own stitches.
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Making works like a music player.** Play shows a round being made and the skip buttons, slider and list look around. One press says a round is done, because hands are full of yarn in between. The screen stays on.
+- **Granny squares, bobbles, puffs and popcorns** are read, explained and shown in 3D, corners, holes and bumps included.
 - **Parts come together in 3D**, one finishing step at a time, in the places the pattern's words give. It says when to put the stuffing in, before the opening gets small.
 - **Patterns in several sizes** ask which one you're making. The instructions, counts, yarn and 3D piece follow, and so do choices such as "Option 1" and "Option 2".
 - **A gauge check** compares a swatch you've measured with the pattern's, says whether it'll come out too big or small, and gives each part's size in your own stitches.

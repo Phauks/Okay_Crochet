@@ -1,6 +1,14 @@
 /** Which stitches a pattern is made of, for looking patterns up by them and learning them first. */
-import type { Line, Step, Stitch } from './pattern.ts';
+import type { Bunch, Line, Step, Stitch } from './pattern.ts';
 import { parsePattern, type Terms } from './parse.ts';
+
+/** A cluster in one place is made as a bobble is. */
+export const BUNCH_LESSON: Record<Bunch['kind'], string> = {
+	bobble: 'bobble',
+	cluster: 'bobble',
+	puff: 'puff-stitch',
+	popcorn: 'popcorn'
+};
 
 /** The lessons that teach what a pattern needs, by id, easiest first. */
 export const lessonsFor = (text: string, terms: Terms): string[] =>
@@ -21,7 +29,7 @@ export function lessonsIn(lines: readonly Line[]): string[] {
 		for (const s of steps) {
 			if ('group' in s) look(s.group);
 			else if (s.act.stitch !== 'skip') {
-				found.add(LESSON[s.act.stitch]);
+				found.add(s.act.bunch ? BUNCH_LESSON[s.act.bunch.kind] : LESSON[s.act.stitch]);
 				if (s.act.make > 1) found.add('increase');
 				if (s.act.over > 1) found.add('decrease');
 			}
@@ -29,11 +37,30 @@ export function lessonsIn(lines: readonly Line[]): string[] {
 	};
 	for (const line of lines) {
 		look(line.steps);
+		if (line.kind === 'round' && hasCorners(line.steps)) found.add('granny-square');
 		if (line.start === 'ring' && !line.ring) found.add('magic-ring');
 		if (line.chain) found.add('chain');
 	}
 	return ORDER.filter((id) => found.has(id));
 }
+/** Stitches, chains and more stitches, all in one space. */
+const hasCorners = (steps: readonly Step[]): boolean =>
+	steps.some((s, i) => {
+		if ('group' in s) return hasCorners(s.group);
+		const [chain, more] = [steps[i + 1], steps[i + 2]];
+		return (
+			!!s.act.into &&
+			'space' in s.act.into &&
+			s.act.make > 1 &&
+			!!chain &&
+			'act' in chain &&
+			chain.act.stitch === 'ch' &&
+			!!more &&
+			'act' in more &&
+			!!more.act.same
+		);
+	});
+
 const ORDER = [
 	'chain',
 	'magic-ring',
@@ -43,5 +70,9 @@ const ORDER = [
 	'double-crochet',
 	'treble-crochet',
 	'increase',
-	'decrease'
+	'decrease',
+	'bobble',
+	'puff-stitch',
+	'popcorn',
+	'granny-square'
 ];

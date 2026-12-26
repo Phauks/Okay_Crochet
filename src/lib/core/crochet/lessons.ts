@@ -5,9 +5,12 @@
  *
  * The steps were checked against vogueknitting.com (Learn to Crochet: Basic Stitches) and
  * lionbrand.com (How to Crochet), and lemon peel against desertblossomcrafts.com, on 2026-12-26.
- * Neither of the first two describes half double crochet, increasing or decreasing.
+ * Neither of the first two describes half double crochet, increasing or decreasing. Bobbles, puffs
+ * and popcorns were checked against sarahmaker.com and interweave.com the same day, and the granny
+ * square against vogueknitting.com (Granny Square Basics) and purlsoho.com.
  */
-import { HOW_TO, TOGETHER } from './english.ts';
+import { grannySquare } from './granny.ts';
+import { HOW_TO, howToBunch, TOGETHER } from './english.ts';
 
 export interface Lesson {
 	id: string;
@@ -36,6 +39,16 @@ Rnd 3: (1 sc, inc) x 6 (18)
 Rnd 4: (2 sc, inc) x 6 (24)
 Rnd 5: (3 sc, inc) x 6 (30)
 Rnd 6: (4 sc, inc) x 6 (36)`;
+
+/** Bumps in every other row, with each lot between the ones before. */
+const bumps = (stitch: string) => `Ch 14.
+Row 1: Sc in 2nd ch from hook and in each ch across, turn. (13)
+Row 2: Ch 1, 2 sc, (${stitch}, 3 sc) x 2, ${stitch}, 2 sc, turn. (13)
+Row 3: Ch 1, sc in each st across, turn. (13)
+Row 4: Ch 1, 4 sc, ${stitch}, 3 sc, ${stitch}, 4 sc, turn. (13)
+Row 5: Ch 1, sc in each st across, turn. (13)
+Row 6: Ch 1, 2 sc, (${stitch}, 3 sc) x 2, ${stitch}, 2 sc, turn. (13)
+Row 7: Ch 1, sc in each st across. (13)`;
 
 export const LESSONS: readonly Lesson[] = [
 	{
@@ -140,6 +153,35 @@ Rnd 6: (1 sc, dec) x 6 (12)
 Rnd 7: dec x 6 (6)`
 	},
 	{
+		id: 'bobble',
+		kind: 'stitch',
+		name: 'Bobble',
+		what: 'A round bump that counts as 1 stitch. The pattern says how many stitches go in each. In rows it pops out at the back, so bobbles are made on the wrong side.',
+		short: { us: 'bo', uk: 'bo' },
+		steps: howToBunch({ kind: 'bobble', of: 5 }, 'dc'),
+		practice: bumps('5-dc bobble')
+	},
+	{
+		id: 'puff-stitch',
+		kind: 'stitch',
+		name: 'Puff stitch',
+		what: 'A soft, smooth bump made of long loops. Keep them loose, so the hook goes through them all.',
+		short: { us: 'ps', uk: 'ps' },
+		steps: howToBunch({ kind: 'puff', of: 5 }, 'hdc'),
+		practice: bumps('5-hdc puff')
+	},
+	{
+		id: 'popcorn',
+		kind: 'stitch',
+		name: 'Popcorn',
+		what: 'The boldest bump. Whole stitches folded into a cup that pops out towards you.',
+		short: { us: 'pc', uk: 'pc' },
+		steps: howToBunch({ kind: 'popcorn', of: 5 }, 'dc'),
+		practice: `Rnd 1: 8 sc in MR, join. (8)
+Rnd 2: Ch 1, *5-dc popcorn in next st, ch 2; rep from * around, join. (8 popcorns, 8 ch-2 sps)
+Rnd 3: Ch 1, *sc in next popcorn, 3 sc in next ch-2 sp; rep from * around, join. (32)`
+	},
+	{
 		id: 'firm-square',
 		kind: 'fabric',
 		name: 'Firm square',
@@ -204,6 +246,20 @@ Rows 2-6: Ch 3 (does not count as a st), dc in next st, *ch 1, sk 1, dc in next 
 			'Each round has 1 more plain stitch between the increases than the last.'
 		],
 		practice: CIRCLE
+	},
+	{
+		id: 'granny-square',
+		kind: 'fabric',
+		name: 'Granny square',
+		what: 'Groups of 3 double crochets with gaps between, made in rounds. Sew many together for a blanket, or keep one going.',
+		steps: [
+			'Work 4 groups of 3 double crochets into a ring, with 2 chains after each. Those chains are the corners.',
+			'Slip stitch along to the first corner. Go under the chains, into the space, rather than into a stitch.',
+			'In every corner, work 3 double crochets, 2 chains and 3 more double crochets.',
+			'Along each side, work 3 double crochets in every space, with 1 chain between the groups.',
+			'The first group of a round starts with 3 chains, which count as its first double crochet.'
+		],
+		practice: grannySquare(4)
 	},
 	{
 		id: 'ball',

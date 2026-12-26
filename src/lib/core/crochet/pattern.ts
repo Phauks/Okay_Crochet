@@ -7,16 +7,33 @@ import type { Choice, Sizes } from './sizes.ts';
 
 export type Stitch = 'ch' | 'slst' | 'sc' | 'hdc' | 'dc' | 'tr';
 
+/** So many stitches begun in one place and drawn together into a bump, which counts as one. */
+export interface Bunch {
+	kind: 'bobble' | 'puff' | 'popcorn' | 'cluster';
+	of: number;
+}
+
 /** What a stitch is worked into, when the pattern names it. Without this it's the next stitch, whatever it is. */
 export type Into =
 	/** `together` is for one made of several, such as "dc2tog". */
 	| { stitch: Stitch; together?: boolean }
 	/** Around a chain space, of so many chains when it says, or into one chain of it, counted from 1. */
-	| { space: number | 'any'; chain?: number };
+	| {
+			space: number | 'any';
+			chain?: number;
+			/** Only a corner of a square will do. */
+			corner?: true;
+			/** The one the round began in. */
+			back?: true;
+	  }
+	| { bunch: Bunch['kind'] }
+	/** Between two stitches worked into different places, where there's no chain. */
+	| { gap: true };
 
 /** One thing the hook does. `over` is how many stitches below it uses up; `make` is how many it leaves. */
 export interface Action {
 	stitch: Stitch | 'skip';
+	bunch?: Bunch;
 	make: number;
 	over: number;
 	/** Goes in the stitch just worked rather than the next one. */
@@ -30,6 +47,8 @@ export interface Action {
 	run?: Stitch[];
 	/** Only moves along to where the round starts, so it isn't one of its stitches. */
 	travel?: boolean;
+	/** With yarn that's joined here, rather than carried from the last stitch. */
+	fresh?: boolean;
 }
 
 export type Step =
@@ -41,11 +60,17 @@ export type Step =
 			leave?: number;
 			/** Printed as "5 more times", so `times` is one more than that. */
 			more?: boolean;
+			/** Repeats only as far as the next corner of a square. */
+			until?: 'corner';
 	  };
 
 /** One entry of a count such as "(12 dcs, 6 ch-1 spaces)". */
 export type Counted = { count: number } & (
-	{ stitch: Stitch; together?: boolean } | { space: number }
+	| { stitch: Stitch; together?: boolean }
+	| { space: number }
+	| { bunch: Bunch['kind'] }
+	/** Of any kind, as in "12 sts". */
+	| { any: true }
 );
 
 export type Start = 'ring' | 'chain' | 'previous';
@@ -65,6 +90,8 @@ export interface Line {
 	at?: number;
 	/** Why it isn't clear what this line is for. */
 	unclear?: string;
+	/** What was taken as usual, because the pattern doesn't say. */
+	assumed?: string;
 	/** Rounds or rows before this that are only for other sizes or options. */
 	passed?: number[];
 	kind: 'round' | 'row' | 'chain' | 'note';
@@ -144,6 +171,7 @@ export interface Pattern {
 /** One stitch in the finished piece, and the stitches below that it's worked into. */
 export interface Made {
 	stitch: Stitch;
+	bunch?: Bunch;
 	/** Indexes into the row below. */
 	into: number[];
 	kind: 'plain' | 'increase' | 'decrease' | 'chain';
@@ -155,12 +183,16 @@ export interface Made {
 	chain?: { at: number; of: number };
 	/** Worked around a chain space of this many chains. `into` is then the middle one. */
 	space?: number;
+	/** Worked between two stitches. `into` is the one either side. */
+	gap?: boolean;
 	/** In the same place as the stitch before it. */
 	same?: boolean;
 	/** How many chains stand in for it, at the start of a round. */
 	chains?: number;
 	/** A slip stitch that only moves along to where the round starts. */
 	travel?: boolean;
+	/** Made with yarn joined here. */
+	fresh?: boolean;
 }
 
 export interface MadeRow {

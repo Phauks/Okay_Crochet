@@ -141,9 +141,9 @@ export function buildFinished(
 					new Matrix4().compose(
 						middle.addScaledVector(out, shape.round ? -0.2 : 0),
 						new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), out.normalize()),
-						// Open stitches such as chains keep their gaps.
+						// Chains and other open work keep their gaps.
 						new Vector3(1, 1, 0.12).multiplyScalar(
-							s.made.stitch === 'ch' ? 0 : Math.max(0.75, tall * 0.62)
+							s.made.stitch === 'ch' || shape.open ? 0 : Math.max(0.75, tall * 0.62)
 						)
 					)
 				)
