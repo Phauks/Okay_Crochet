@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { sayLine, sayPart, sayPattern } from '#lib/core/crochet/english.ts';
+	import { sayPart, sayPattern } from '#lib/core/crochet/english.ts';
+	import type { Line, MadeRow } from '#lib/core/crochet/pattern.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { SURE_ENOUGH } from '../add/sure-enough.ts';
 	import { library } from '../library/library.svelte.ts';
-	import { progress, readPattern } from '../library/read-pattern.ts';
+	import { changed, progress, readPattern, withLine, type Spot } from '../library/read-pattern.ts';
 	import { fileName, saveFile } from '../library/save-file.ts';
+	import EditWords from '../edit/EditWords.svelte';
+	import { sayIn, wording } from '../wording/wording.svelte.ts';
+	import WordingSwitch from '../wording/WordingSwitch.svelte';
 
 	let { saved }: { saved: SavedPattern } = $props();
 
@@ -43,6 +47,7 @@
 				: [
 						{
 							name: sayPart({ name: part.name }) + (part.copy ? `, make ${part.copy.of}` : ''),
+							at: p,
 							lines: part.lines.map((line, i) => ({
 								line,
 								rows: worked[p].rows.filter((r) => r.line === i),
@@ -56,14 +61,9 @@
 		document.querySelector('li.bad')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
 	/** Puts a corrected line back into the pattern's text. */
-	function correct(source: string, typed: string) {
-		const now = typed.replace(/\s+/g, ' ');
-		if (source === now || !now.trim()) return;
-		// A line that wrapped was joined with spaces, so its words are found with any space between.
-		const words = source.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-		library.change(saved.id, {
-			text: saved.text.replace(new RegExp(words.join('\\s+')), () => now)
-		});
+	function correct(at: Spot, source: string, typed: string) {
+		if (!typed.trim() || typed.trim() === source) return;
+		library.change(saved.id, changed(saved, { text: withLine(saved.text, pattern, at, typed) }));
 	}
 	/** Lines wrap to fit but stay one line, so Enter finishes the change. */
 	function oneLine(e: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
@@ -79,9 +79,18 @@
 		library.change(saved.id, { part, opened: Date.now() });
 		void goto(`/pattern/${saved.id}/make`);
 	}
-	const english = () =>
-		saveFile(`${fileName(saved.name)}.txt`, sayPattern(saved.name, pattern, worked), 'text/plain');
+	/** The pattern's own words are already the abbreviations, so showing them again says nothing. */
+	const already = (line: Line, rows: MadeRow[]) =>
+		wording.is === 'short' && short(line, rows).toLowerCase() === line.source.toLowerCase();
+	const short = (line: Line, rows: readonly MadeRow[]) => sayIn('short', line, rows, terms);
+	const keep = () =>
+		saveFile(
+			`${fileName(saved.name)}.txt`,
+			sayPattern(saved.name, pattern, worked, wording.is === 'short' ? short : undefined),
+			'text/plain'
+		);
 
+	let rewriting = $state(false);
 	let asking = $state<HTMLDialogElement>();
 	async function remove() {
 		asking?.close();
@@ -98,17 +107,17 @@
 	{/if}
 	<div class="lines">
 		<header>
-			<a class="button" href="/">My patterns</a>
-			<div class="terms">
+			<WordingSwitch />
+			<div class="terms" role="group" aria-label="Terms">
 				<button
 					aria-pressed={terms === 'US'}
-					onclick={() => library.change(saved.id, { terms: 'US' })}
+					onclick={() => library.change(saved.id, changed(saved, { terms: 'US' }))}
 				>
 					US
 				</button>
 				<button
 					aria-pressed={terms === 'UK'}
-					onclick={() => library.change(saved.id, { terms: 'UK' })}
+					onclick={() => library.change(saved.id, changed(saved, { terms: 'UK' }))}
 				>
 					UK
 				</button>
@@ -148,9 +157,12 @@
 							value={line.source}
 							aria-label="Pattern line"
 							onkeydown={oneLine}
-							onchange={(e) => correct(line.source, e.currentTarget.value)}></textarea>
-						{#if problem}<p class="problem">{problem.text}</p>{:else if line.kind !== 'note'}<p>
-								{sayLine(line, rows)}
+							onchange={(e) =>
+								correct({ part: part.at, line: i }, line.source, e.currentTarget.value)}></textarea>
+						{#if problem}<p class="problem">
+								{problem.text}
+							</p>{:else if line.kind !== 'note' && !already(line, rows)}<p>
+								{sayIn(wording.is, line, rows, terms)}
 							</p>{/if}
 					</li>
 				{/each}
@@ -171,13 +183,16 @@
 							value={step}
 							aria-label="Finishing step"
 							onkeydown={oneLine}
-							onchange={(e) => correct(step, e.currentTarget.value)}></textarea>
+							onchange={(e) => correct({ step: i }, step, e.currentTarget.value)}></textarea>
 					</li>
 				{/each}
 			</ol>
 		{/if}
 		<div class="row keep">
-			<button onclick={english} disabled={!canStart}>Save the plain English</button>
+			<button onclick={() => (rewriting = true)}>Edit all the words</button>
+			<button onclick={keep} disabled={!canStart}>
+				Save the {wording.is === 'short' ? 'abbreviations' : 'plain English'}
+			</button>
 			<button onclick={() => asking?.showModal()}>Delete this pattern</button>
 		</div>
 		<footer>
@@ -192,6 +207,8 @@
 	</div>
 </main>
 
+{#if rewriting}<EditWords {saved} close={() => (rewriting = false)} />{/if}
+
 <dialog bind:this={asking} aria-labelledby="ask">
 	<h2 id="ask">Delete {saved.name}?</h2>
 	<p>This deletes the pattern and your place in it from this device. This can't be undone.</p>
@@ -203,7 +220,7 @@
 
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		background: var(--ground);
 	}
 	aside {
@@ -224,6 +241,7 @@
 	}
 	header {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 0.5rem;
 	}
@@ -304,7 +322,7 @@
 	}
 	footer {
 		position: sticky;
-		bottom: 0;
+		bottom: var(--bar);
 		padding: 1rem 0;
 		background: var(--ground);
 	}
@@ -313,7 +331,7 @@
 		grid-template-columns: 1fr 2.4fr;
 		gap: 0.5rem;
 	}
-	@media (min-width: 60rem) {
+	@media (min-width: 64rem) {
 		main.photo {
 			display: grid;
 			grid-template-columns: 5fr 6fr;
@@ -321,7 +339,7 @@
 		main.photo aside {
 			position: sticky;
 			top: 0;
-			height: 100dvh;
+			height: var(--tall);
 			overflow-y: auto;
 		}
 	}

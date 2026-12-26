@@ -8,3 +8,5 @@
 - Grimbinder's rules for screens apply: every screen has a way back, controls are at least 44px, nothing on screen jumps when something appears, and text people see says "device" and "choose" or "press", uses contractions, and has no em dash or pipe.
 - Saved patterns carry `format`. Read an older one or leave it alone; never drop one silently.
 - Before pushing: `npm run verify`, and `npm run build && npm run e2e` for a change to a screen.
+- Every screen sits inside the main navigation: tabs along the bottom, or a sidebar from 60rem. Use `--tall` for a full-height screen, never `100dvh`.
+- Change a pattern's words only through `changed` in `library/read-pattern.ts`, which keeps your place in every part. What `short.ts` writes, `parse.ts` must read back as the same thing.

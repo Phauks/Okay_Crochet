@@ -41,11 +41,8 @@
 
 <main>
 	<header>
-		<h1>Okay Crochet</h1>
-		<nav class="row">
-			<a class="button" href="/learn">Learn stitches</a>
-			<a class="button main" href="/add">Add a pattern</a>
-		</nav>
+		<h1>Your patterns</h1>
+		<a class="button main" href="/add">Add a pattern</a>
 	</header>
 
 	{#if library.failing}
@@ -67,7 +64,6 @@
 			</div>
 		</section>
 	{:else}
-		<h2>Your patterns</h2>
 		<ul>
 			{#each cards as { saved, made, of } (saved.id)}
 				<li>
@@ -95,7 +91,7 @@
 
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		padding: 1rem max(1rem, 5vw) 2rem;
 		background: var(--stage);
 		display: flex;
@@ -115,7 +111,6 @@
 	h2 {
 		font-size: 1.5rem;
 	}
-	nav a:not(.main),
 	footer button,
 	.open {
 		background: var(--ground);

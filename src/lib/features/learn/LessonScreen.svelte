@@ -64,9 +64,9 @@
 
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		display: grid;
-		grid-template-rows: 44dvh auto;
+		grid-template-rows: 38dvh auto;
 	}
 	.stage {
 		position: relative;
@@ -125,9 +125,9 @@
 		font: inherit;
 		color: var(--soft);
 	}
-	@media (min-width: 60rem) {
+	@media (min-width: 64rem) {
 		main {
-			height: 100dvh;
+			height: var(--tall);
 			grid-template: 100% / 1.25fr 1fr;
 		}
 		section {

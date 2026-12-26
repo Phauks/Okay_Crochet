@@ -10,7 +10,6 @@
 <svelte:head><title>Learn stitches · Okay Crochet</title></svelte:head>
 
 <main>
-	<a class="button" href="/">My patterns</a>
 	<h1>Learn stitches</h1>
 	{#each groups as { title, kind } (kind)}
 		<section>
@@ -34,16 +33,13 @@
 
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		padding: 1rem max(1rem, 5vw) 3rem;
 		background: var(--stage);
 	}
-	main > a {
-		background: var(--ground);
-	}
 	h1 {
 		font-size: clamp(2.2rem, 7vw, 3.4rem);
-		margin: 1.25rem 0 0;
+		margin: 0.5rem 0 0;
 	}
 	h2 {
 		font-size: 1.5rem;

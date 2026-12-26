@@ -6,6 +6,9 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 
 - **No AI, and nothing to pay.** Photos are read on the device by Tesseract, PDFs by pdf.js. Nothing is uploaded.
 - **Patterns are saved on the device**, in IndexedDB, with corrections and your place. "Save a copy of everything" makes a file to keep or move.
+- **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
+- **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
+- **Plain English or abbreviations**, switched anywhere. Both are worked out from the same data.
 - **It works offline** once it has been opened. The photo and PDF reader (about 8 MB) is stored the first time it's used.
 
 ```

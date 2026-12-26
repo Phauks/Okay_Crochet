@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('teaches a stitch and practises it', async ({ page }) => {
 	await page.goto('/');
-	await page.getByRole('link', { name: 'Learn stitches' }).click();
+	await page.getByRole('link', { name: 'Learn', exact: true }).click();
 	await page.getByRole('link', { name: /^Lemon peel/ }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lemon peel');
 	await page.getByRole('link', { name: /Practise it/ }).click();
@@ -30,9 +30,26 @@ for (const path of [
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
 			true
 		);
-		if (path !== '/') await expect(page.locator('a[href]').first()).toBeVisible();
+		const nav = page.getByRole('navigation', { name: 'Main' });
+		for (const name of ['Patterns', 'Add', 'Learn'])
+			await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 1 });
 		expect(errors).toEqual([]);
 	});
+
+test('the tabs lead everywhere, and back to what you were making', async ({ page }) => {
+	await page.goto('/add');
+	await page.getByRole('button', { name: /Toadstool/ }).click();
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'I did that stitch' }).click();
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	await nav.getByRole('link', { name: 'Learn' }).click();
+	await expect(page).toHaveURL(/learn$/);
+	await nav.getByRole('link', { name: 'Making' }).click();
+	await expect(page.getByText('Stitch 2 of 6')).toBeVisible();
+	await expect(nav.getByRole('link', { name: 'Making' })).toHaveAttribute('aria-current', 'page');
+	await nav.getByRole('link', { name: 'Patterns' }).click();
+	await expect(page.getByRole('link', { name: /Toadstool|Cap/ })).toBeVisible();
+});
 
 test.describe('offline', () => {
 	test.use({ serviceWorkers: 'allow' });

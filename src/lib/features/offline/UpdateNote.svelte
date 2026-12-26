@@ -34,7 +34,7 @@
 <style>
 	div {
 		position: fixed;
-		inset: auto 0.75rem 0.75rem;
+		inset: auto 0.75rem calc(var(--bar) + 0.75rem) calc(var(--side) + 0.75rem);
 		margin-inline: auto;
 		max-width: 34rem;
 		display: flex;

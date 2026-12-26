@@ -10,7 +10,7 @@
 
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		display: grid;
 		place-content: center;
 		justify-items: center;

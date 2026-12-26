@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { COASTER_UK, PEBBLE, TOADSTOOL } from '#lib/core/crochet/samples.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { library } from '../library/library.svelte.ts';
+	import Camera from './Camera.svelte';
 
 	let pasted = $state('');
 	let terms = $state<'US' | 'UK'>('US');
@@ -25,6 +27,10 @@
 			a.name.localeCompare(b.name, undefined, { numeric: true })
 		);
 		e.currentTarget.value = '';
+		await read(files);
+	}
+
+	async function read(files: File[]) {
 		if (!files.length) return;
 		failed = '';
 		share = 0;
@@ -57,7 +63,6 @@
 <svelte:head><title>Add a pattern · Okay Crochet</title></svelte:head>
 
 <main>
-	<a class="button" href="/">My patterns</a>
 	<h1>What are you making?</h1>
 	<div class="ways">
 		<section>
@@ -66,6 +71,13 @@
 				<button aria-pressed={terms === 'US'} onclick={() => (terms = 'US')}>US terms</button>
 				<button aria-pressed={terms === 'UK'} onclick={() => (terms = 'UK')}>UK terms</button>
 			</div>
+			<button
+				class="main camera"
+				disabled={share >= 0}
+				onclick={() => pushState('', { camera: true })}
+			>
+				Take photos
+			</button>
 			<label class="file" aria-disabled={share >= 0}>
 				{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos or a PDF'}
 				<input
@@ -79,7 +91,7 @@
 			</label>
 			<p role="status">
 				{failed ||
-					"It's read on this device and never uploaded. Choose every page of the pattern at once."}
+					"It's read on this device and never uploaded. The camera tells you when the page is clear enough."}
 			</p>
 			<h3>Or paste the text</h3>
 			<textarea
@@ -113,18 +125,25 @@
 	</div>
 </main>
 
+{#if page.state.camera}
+	<Camera
+		close={() => history.back()}
+		read={(photos) => {
+			history.back();
+			void read(photos);
+		}}
+	/>
+{/if}
+
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		padding: 1rem max(1rem, 5vw) 3rem;
 		background: var(--stage);
 	}
-	main > a {
-		background: var(--ground);
-	}
 	h1 {
 		font-size: clamp(2.2rem, 7vw, 3.4rem);
-		margin: 1.5rem 0;
+		margin: 0.5rem 0 1.5rem;
 	}
 	h2 {
 		font-size: 1.35rem;
@@ -145,13 +164,18 @@
 		font-size: 1.1rem;
 		margin: 1.25rem 0 0.5rem;
 	}
+	.camera {
+		width: 100%;
+		min-height: 3.75rem;
+		margin-bottom: 0.5rem;
+		font-size: 1.15rem;
+	}
 	.file {
 		display: grid;
 		place-items: center;
 		min-height: 3.75rem;
 		border-radius: 0.75rem;
-		background: var(--now);
-		color: var(--on-now);
+		background: var(--raised);
 		font-weight: 600;
 		font-size: 1.15rem;
 		cursor: pointer;

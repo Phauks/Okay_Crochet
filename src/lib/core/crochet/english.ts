@@ -225,7 +225,12 @@ export function sayStitch(m: Made, row: MadeRow): string {
 }
 
 /** The whole pattern in plain English, as text to keep or print. */
-export function sayPattern(name: string, pattern: Pattern, worked: readonly Worked[]): string {
+export function sayPattern(
+	name: string,
+	pattern: Pattern,
+	worked: readonly Worked[],
+	say?: typeof sayLine
+): string {
 	const out = [name, ...pattern.notes.flatMap((n) => ['', n])];
 	pattern.parts.forEach((part, p) => {
 		if (part.copy && part.copy.at > 1) return;
@@ -243,7 +248,7 @@ export function sayPattern(name: string, pattern: Pattern, worked: readonly Work
 			out.push(
 				wrong
 					? `${line.source} (Check this line: ${wrong.text})`
-					: `${label}${sayLine(line, rows)}${line.kind !== 'note' && line.notes.length ? ` ${line.notes.join(' ')}` : ''}`
+					: `${say ? say(line, rows) : label + sayLine(line, rows)}${line.kind !== 'note' && line.notes.length ? ` ${line.notes.join(' ')}` : ''}`
 			);
 		});
 	});

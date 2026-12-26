@@ -5,6 +5,10 @@
 @import '@fontsource/atkinson-hyperlegible-next/latin-700.css';
 
 :root {
+	/* The tabs along the bottom, or the sidebar on a wide screen, and the height left for a screen. */
+	--bar: 3.75rem;
+	--side: 0rem;
+	--tall: calc(100dvh - var(--bar));
 	color-scheme: light dark;
 	--stage: light-dark(#f9c9cf, #45152a);
 	--ground: light-dark(#fff, #210c16);
@@ -16,6 +20,12 @@
 	--on-now: light-dark(#fff, #14100f);
 	--warn: light-dark(#ffe08a, #ffd35c);
 	--title: Gabarito, 'Trebuchet MS', sans-serif;
+}
+@media (min-width: 60rem) {
+	:root {
+		--bar: 0rem;
+		--side: 12rem;
+	}
 }
 * {
 	box-sizing: border-box;

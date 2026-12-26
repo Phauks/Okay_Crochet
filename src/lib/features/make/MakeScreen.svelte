@@ -4,7 +4,6 @@
 		HOW_TO,
 		sayAfter,
 		sayBefore,
-		sayLine,
 		sayPart,
 		sayStitch,
 		STITCH_NAMES,
@@ -13,7 +12,12 @@
 	import { yarnColour } from '#lib/core/crochet/yarn.ts';
 	import type { Pattern } from '#lib/core/crochet/pattern.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
+	import { shortBefore, shortStitch } from '#lib/core/crochet/short.ts';
 	import type { Worked } from '#lib/core/crochet/work.ts';
+	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import EditLine from '../edit/EditLine.svelte';
+	import { sayIn, wording } from '../wording/wording.svelte.ts';
+	import WordingSwitch from '../wording/WordingSwitch.svelte';
 	import Piece from './Piece.svelte';
 
 	let {
@@ -22,7 +26,8 @@
 		part,
 		at = $bindable(),
 		choose,
-		back
+		back,
+		saved
 	}: {
 		pattern: Pattern;
 		worked: Worked[];
@@ -30,6 +35,8 @@
 		at: number;
 		choose: (part: number) => void;
 		back: { href: string; label: string };
+		/** The pattern as kept, when its words can be changed from here. */
+		saved?: SavedPattern;
 	} = $props();
 
 	// The screen is made afresh for each part, so its shape is worked out once.
@@ -46,6 +53,10 @@
 	let playing = $state(false);
 	let follow = $state(true);
 	let marks = $state(false);
+	/** The line being changed, or -1. */
+	let editing = $state(-1);
+	const short = $derived(wording.is === 'short');
+	const terms = $derived(saved?.terms ?? 'US');
 
 	const now = $derived(Math.min(at, total));
 	const done = $derived(now >= total);
@@ -61,7 +72,9 @@
 	const lineRows = $derived(rows.filter((r) => r.line === row.line));
 	/** The next part with anything to make, or -1 after the last. */
 	const after = $derived(worked.findIndex((w, i) => i > part && w.rows.length > 0));
-	const before = $derived(next.at === 0 && !done ? sayBefore(making, rows, next.row) : '');
+	const before = $derived(
+		next.at !== 0 || done ? '' : (short ? shortBefore : sayBefore)(making, rows, next.row)
+	);
 	const lastNumber = $derived(rows.at(-1)!.number);
 
 	$effect(() => {
@@ -87,6 +100,7 @@
 	};
 	const rowEnd = $derived(shape.rowStart[next.row] + row.made.length);
 	function keys(e: KeyboardEvent) {
+		if (editing >= 0) return;
 		if (
 			e.target instanceof HTMLElement &&
 			/BUTTON|INPUT|SELECT/.test(e.target.tagName) &&
@@ -150,7 +164,11 @@
 			</div>
 
 			<h1>
-				{done ? `${sayPart(making)}: all done` : sayStitch(next.made, row)}
+				{done
+					? `${sayPart(making)}: all done`
+					: short
+						? shortStitch(next.made, row, terms)
+						: sayStitch(next.made, row)}
 			</h1>
 			<p class="repeat">
 				{done
@@ -186,11 +204,17 @@
 				<button onclick={() => go(0)} disabled={now === 0}>Start over</button>
 			</div>
 
+			<div class="wording"><WordingSwitch /></div>
 			<div class="text">
 				<div>
-					<h3>This {row.kind === 'round' ? 'round' : 'row'}, in plain English</h3>
-					<p>{sayLine(line, lineRows)}</p>
+					<h3>This {row.kind === 'round' ? 'round' : 'row'}</h3>
+					<p class="said">{sayIn(wording.is, line, lineRows, terms)}</p>
 					<p class="source">Pattern: {line.source}</p>
+					{#if saved}
+						<button onclick={() => ((playing = false), (editing = row.line))}>
+							Change this line
+						</button>
+					{/if}
 				</div>
 				<div>
 					<h3>
@@ -220,11 +244,15 @@
 	</section>
 </main>
 
+{#if saved && editing >= 0}
+	<EditLine {saved} {part} line={editing} close={() => (editing = -1)} />
+{/if}
+
 <style>
 	main {
-		min-height: 100dvh;
+		min-height: var(--tall);
 		display: grid;
-		grid-template-rows: 44vh auto;
+		grid-template-rows: 38dvh auto;
 		background: var(--ground);
 	}
 	.stage {
@@ -336,16 +364,19 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 1.25rem;
-		margin: 1.5rem 0;
+		margin: 1rem 0 1.5rem;
 	}
 	h3 {
 		font-size: 1.1rem;
 		margin-bottom: 0.35rem;
 	}
+	.wording {
+		margin-top: 1.5rem;
+	}
 	.source {
 		color: var(--soft);
 		font-size: 0.95rem;
-		margin-top: 0.5rem;
+		margin: 0.5rem 0 0.75rem;
 	}
 	ol {
 		padding-inline-start: 1.3rem;
@@ -359,9 +390,9 @@
 		height: 2.75rem;
 		accent-color: var(--now);
 	}
-	@media (min-width: 60rem) {
+	@media (min-width: 64rem) {
 		main {
-			height: 100dvh;
+			height: var(--tall);
 			grid-template: 100% / 1.25fr 1fr;
 		}
 		section {

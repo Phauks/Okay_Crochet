@@ -24,7 +24,7 @@
 <svelte:head><title>{saved?.name ?? 'Pattern'} · Okay Crochet</title></svelte:head>
 
 {#if saved && read?.worked[saved.part]?.rows.length}
-	{#key `${id}|${saved.part}`}
+	{#key `${id}|${saved.part}|${terms}|${text}`}
 		<MakeScreen
 			pattern={read.pattern}
 			worked={read.worked}
@@ -32,8 +32,11 @@
 			bind:at={() => saved.places[saved.part] ?? 0, reach}
 			choose={(part) => library.change(id, { part })}
 			back={{ href: `/pattern/${id}`, label: 'Whole pattern' }}
+			{saved}
 		/>
 	{/key}
+{:else if saved}
+	<NotHere what="That piece" href="/pattern/{id}" label="Whole pattern" />
 {:else if library.ready}
-	<NotHere what="That piece" href="/" label="My patterns" />
+	<NotHere what="That pattern" href="/" label="My patterns" />
 {/if}

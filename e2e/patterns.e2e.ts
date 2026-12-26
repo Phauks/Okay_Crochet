@@ -47,7 +47,7 @@ test('renames, deletes and brings a pattern back from a copy', async ({ page }) 
 	await paste(page, BEAR);
 	await page.getByLabel('Pattern name').fill('Bear for Sam');
 	await page.getByLabel('Pattern name').blur();
-	await page.getByRole('link', { name: 'My patterns' }).click();
+	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
 	const waiting = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Save a copy of everything' }).click();
 	const copy = await (await waiting).path();
@@ -90,4 +90,57 @@ test('reads two pages chosen together as one pattern', async ({ page }) => {
 		.getByAltText(/pattern page/)
 		.evaluate((i: HTMLImageElement) => i.naturalHeight / i.naturalWidth);
 	expect(tall).toBeGreaterThan(1.5);
+});
+
+test('changes a line while making, and the piece and your place follow', async ({ page }) => {
+	await paste(page, `${BEAR}\n\nBody\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)`);
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Body' }).click();
+	await expect(page.getByText('0 of 18 stitches')).toBeVisible();
+	await page.getByRole('button', { name: 'Finish this round' }).click();
+	await page.getByRole('button', { name: 'I did that stitch' }).click();
+	await expect(page.getByText('Stitch 2 of 12')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Change this line' }).click();
+	const line = page.getByLabel('This line of the pattern');
+	await line.fill('Rnd 2: inc x 5 (12)');
+	await expect(page.getByText('This stops 1 short')).toBeVisible();
+	await line.fill('Rnd 2: 3 sc in each st around (18)');
+	await expect(page.getByText("You'll have 18 stitches, 12 more than before.")).toBeVisible();
+	await page.getByRole('button', { name: 'Save the change' }).click();
+	await expect(page.getByText('Stitch 2 of 18')).toBeVisible();
+	await expect(page.getByText('7 of 24 stitches')).toBeVisible();
+
+	// The head starts with the same words, and is left alone.
+	await page.getByRole('button', { name: 'Head' }).click();
+	await expect(page.getByText('0 of 36 stitches')).toBeVisible();
+});
+
+test('adds a round to the words, and puts the original back', async ({ page }) => {
+	await paste(page, BEAR);
+	await page.getByRole('button', { name: 'Edit all the words' }).click();
+	const words = page.getByLabel('All the words of the pattern');
+	await words.fill(`${BEAR}\nRnd 4: (2 sc, inc) x 6 (24)`);
+	await page.getByRole('button', { name: 'Save the changes' }).click();
+	await expect(page.getByLabel('Pattern line')).toHaveCount(4);
+	await page.getByRole('button', { name: 'Edit all the words' }).click();
+	await page.getByRole('button', { name: 'Put back the original' }).click();
+	await page.getByRole('button', { name: 'Save the changes' }).click();
+	await expect(page.getByLabel('Pattern line')).toHaveCount(3);
+});
+
+test('switches between plain English and abbreviations, and remembers', async ({ page }) => {
+	await paste(
+		page,
+		'Round 1: 6 single crochet in magic ring (6)\nRound 2: 2 single crochet in each stitch around (12)'
+	);
+	await expect(page.getByText('2 single crochets in every stitch.')).toBeVisible();
+	await page.getByRole('button', { name: 'Abbreviations' }).click();
+	await expect(page.getByText('Rnd 2: inc in each st around (12)')).toBeVisible();
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('sc in ring');
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('sc in ring');
+	await page.getByRole('button', { name: 'Plain English' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Single crochet into the ring');
 });
