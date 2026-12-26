@@ -3,12 +3,28 @@
 	// ready, and stays where the device can't draw in 3D.
 	import { FINISHED } from '#lib/core/crochet/catalogue/own.ts';
 	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+	import { untrack } from 'svelte';
 	import type { Entry } from '#lib/core/library/entry.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import Finished from './Finished.svelte';
 	import type { Turning } from './turn.ts';
 
-	let { entry, saved }: { entry?: Entry; saved?: SavedPattern } = $props();
+	let {
+		entry,
+		saved,
+		part,
+		label,
+		fill = false
+	}: {
+		entry?: Entry;
+		saved?: SavedPattern;
+		/** One part on its own, by its place in the pattern, rather than the whole piece. */
+		part?: number;
+		/** What's being shown, when it isn't the whole piece. */
+		label?: string;
+		/** Takes the height it's given, rather than being square. */
+		fill?: boolean;
+	} = $props();
 
 	// A saved copy whose words haven't changed is still put together the way the library shows it.
 	const own = $derived.by(() => {
@@ -40,17 +56,22 @@
 			.then(({ turnFinished }) => {
 				if (gone) return;
 				holder.append(canvas);
-				turning = mine = turnFinished(canvas, words, finished, {
-					drawn: (is) => {
-						if (gone) return;
-						live = true;
-						moved = is;
-					},
-					lost: () => {
-						if (!gone) live = false;
+				turning = mine = turnFinished(
+					canvas,
+					words,
+					finished,
+					untrack(() => part),
+					{
+						drawn: (is) => {
+							if (gone) return;
+							live = true;
+							moved = is;
+						},
+						lost: () => {
+							if (!gone) live = false;
+						}
 					}
-				});
-				if (!mine) canvas.remove();
+				);
 			})
 			.catch((error) => {
 				console.warn(error);
@@ -65,19 +86,25 @@
 		};
 	});
 	$effect(() => {
+		// Reads `live` for the same reason as below.
+		if (live) turning?.show(part);
+	});
+	$effect(() => {
 		// Reads `live` so that a new canvas is named too.
-		const label = `${name}, finished, in 3D. Drag it or press the arrow keys to turn it.`;
-		if (live) box?.querySelector('canvas')?.setAttribute('aria-label', label);
+		const words = `${label ? `${label} of ${name}` : `${name}, finished`}, in 3D. Drag it or press the arrow keys to turn it.`;
+		if (live) box?.querySelector('canvas')?.setAttribute('aria-label', words);
 	});
 </script>
 
-<div class="turn">
+<div class={{ turn: true, fill }}>
 	<div class={{ box: true, live }} bind:this={box}>
 		<div class="still"><Finished entry={own ?? entry} {saved} /></div>
 	</div>
 	{#if text}
 		<div class={{ under: true, live }}>
-			<p>Drag to turn it</p>
+			<p>
+				{#if label}<b>{label}</b>{/if} Drag to turn it
+			</p>
 			<button disabled={!moved} onclick={() => turning?.reset()}>Reset the view</button>
 		</div>
 	{/if}
@@ -89,6 +116,23 @@
 	}
 	.box {
 		position: relative;
+	}
+	.fill {
+		height: 100%;
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+	.fill .box {
+		container-type: size;
+		display: grid;
+		place-items: center;
+	}
+	.fill .still {
+		width: min(100cqw, 100cqh);
+	}
+	b {
+		display: block;
+		color: var(--ink);
 	}
 	.box.live .still {
 		visibility: hidden;

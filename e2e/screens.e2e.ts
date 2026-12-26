@@ -20,7 +20,6 @@ for (const path of [
 	'/learn/ball/practise',
 	'/pattern/none',
 	'/library/bear',
-	'/library/link-xo-blanket',
 	'/library/none',
 	'/learn/none'
 ])

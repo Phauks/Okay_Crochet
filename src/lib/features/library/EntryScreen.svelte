@@ -1,16 +1,31 @@
 <script lang="ts">
+	// Everything about one of the app's own patterns, to look through before starting it.
 	import { goto } from '$app/navigation';
+	import { factsOf } from '#lib/core/crochet/facts.ts';
 	import type { Entry } from '#lib/core/library/entry.ts';
+	import Needs from '../about/Needs.svelte';
+	import Overview from '../about/Overview.svelte';
+	import Steps from '../about/Steps.svelte';
+	import Stitches from '../about/Stitches.svelte';
+	import { openPart, openTab } from '../about/tabs.ts';
+	import Tabs from '../about/Tabs.svelte';
 	import Turn from '../finished/Turn.svelte';
 	import Categories from './Categories.svelte';
 	import { lessonsOf } from './cards.ts';
 	import Heart from './Heart.svelte';
 	import { library } from './library.svelte.ts';
+	import { readPattern } from './read-pattern.ts';
 
 	let { entry }: { entry: Entry } = $props();
 
 	const saved = $derived(library.savedFrom(entry.id));
-	const lessons = $derived(entry.text ? lessonsOf(entry.text, entry.terms) : []);
+	const read = $derived(readPattern(entry));
+	const facts = $derived(factsOf(read.pattern, read.worked));
+	const finishing = $derived(read.pattern.finishing.length);
+	const tab = $derived(openTab('overview'));
+	const on = $derived(openPart(facts.parts.length + (finishing ? 1 : 0)));
+	/** The part to show on its own, while its instructions are open. */
+	const part = $derived(tab === 'steps' && facts.parts.length > 1 ? facts.parts[on] : undefined);
 	let sorting = $state(false);
 
 	async function make() {
@@ -22,130 +37,113 @@
 		await library.keep(entry);
 		sorting = true;
 	}
-	async function toggle() {
-		if (!saved) await library.keep(entry);
-		else await library.remove(saved.id);
-	}
 </script>
 
 <svelte:head><title>{entry.name} · Okay Crochet</title></svelte:head>
 
 <main>
-	<a class="button back" href="/">All patterns</a>
-	<div class="picture"><Turn {entry} /></div>
-	<div class="words">
-		<h1>{entry.name}</h1>
-		<p class="what">{entry.what}</p>
-		<div class="row">
-			{#if entry.link}
-				<a class="button main" href={entry.link.href} target="_blank" rel="noreferrer">
-					Open their page
-				</a>
-				{#if !entry.link.unread}<a
-						class="button"
-						href="/add?url={encodeURIComponent(entry.link.href)}"
-					>
-						Read it in this app
-					</a>{/if}
-			{:else}
-				<button class="main" onclick={make}>{saved ? 'Open my copy' : 'Make this'}</button>
-			{/if}
-		</div>
-		<div class="row">
-			{#if entry.link || !saved}
-				<button class="save" aria-pressed={!!saved} onclick={toggle}>
+	<div class="stage">
+		<Turn {entry} fill part={part?.at} label={part?.name} />
+		<a class="button" href="/">All patterns</a>
+	</div>
+	<section>
+		<header>
+			<h1>{entry.name}</h1>
+			<p class="what">{entry.what}</p>
+			<div class="row">
+				<button class="save" disabled={!!saved} onclick={() => library.keep(entry)}>
 					{saved ? 'Saved' : 'Save'}
 				</button>
+				<Heart {saved} {entry} words />
+				<button onclick={sort}>Categories</button>
+			</div>
+		</header>
+		<Tabs on={tab} />
+		<div class="panel" id="about" role="tabpanel" aria-labelledby="tab-{tab}">
+			{#if tab === 'overview'}
+				<Overview {facts} {entry} {finishing} />
+			{:else if tab === 'needs'}
+				<Needs {facts} {entry} notes={read.pattern.notes} terms={entry.terms} />
+			{:else if tab === 'steps'}
+				<Steps {read} {facts} {on} terms={entry.terms} />
 			{:else}
-				<button class="save" disabled>Saved</button>
+				<Stitches {facts} lessons={lessonsOf(entry.text, entry.terms)} terms={entry.terms} />
 			{/if}
-			<Heart {saved} {entry} words />
-			<button onclick={sort}>Categories</button>
 		</div>
-		<dl>
-			{#if entry.level}<dt>Level</dt>
-				<dd>{entry.level}</dd>{/if}
-			{#if entry.size}<dt>Size</dt>
-				<dd>{entry.size}</dd>{/if}
-			{#if entry.needs}<dt>You'll need</dt>
-				<dd>
-					<ul>
-						{#each entry.needs as need (need)}<li>{need}</li>{/each}
-					</ul>
-				</dd>{/if}
-			{#if lessons.length}<dt>Stitches</dt>
-				<dd class="lessons">
-					{#each lessons as l (l.id)}<a class="button" href="/learn/{l.id}">{l.name}</a>{/each}
-				</dd>{/if}
-			<dt>Where it's from</dt>
-			<dd>{entry.source}</dd>
-			{#if entry.text}<dt>The picture</dt>
-				<dd>Drawn by the app from the pattern's own stitches. It isn't a photo.</dd>{/if}
-		</dl>
-	</div>
+		<footer>
+			<button class="main" onclick={make}>{saved ? 'Open my copy' : 'Make this'}</button>
+		</footer>
+	</section>
 </main>
 
 {#if sorting && saved}<Categories {saved} close={() => (sorting = false)} />{/if}
 
 <style>
+	/* The piece stays put, and everything about it scrolls on its own beside or below. */
 	main {
-		min-height: var(--tall);
-		padding: 1rem max(1rem, 5vw) 3rem;
-		background: var(--stage);
+		height: var(--tall);
 		display: grid;
-		align-content: start;
-		gap: 1rem;
+		grid-template: 40% minmax(0, 1fr) / 100%;
 	}
-	.back {
-		justify-self: start;
-		background: var(--ground);
-	}
-	.picture {
-		border-radius: 1.25rem;
+	.stage {
+		position: relative;
 		overflow: hidden;
-		width: 100%;
-		max-width: min(32rem, 60vh);
-		justify-self: center;
 	}
-	.words {
+	.stage > a {
+		position: absolute;
+		left: 0.75rem;
+		top: 0.75rem;
 		background: var(--ground);
-		border-radius: 1.25rem;
-		padding: 1.25rem;
+	}
+	section {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		max-width: 50rem;
+		margin-inline: auto;
+	}
+	header,
+	.panel {
+		padding: 1rem max(1rem, 3vw);
 		display: grid;
 		align-content: start;
 		gap: 0.75rem;
 	}
+	.panel {
+		flex: 1;
+	}
 	h1 {
-		font-size: clamp(1.9rem, 6vw, 2.75rem);
+		font-size: clamp(1.7rem, 6vw, 2.75rem);
 	}
 	.what {
-		font-size: 1.15rem;
+		font-size: 1.1rem;
 	}
 	.save {
 		min-width: 5.5rem;
 	}
-	dt {
-		font: 800 1.1rem/1.2 var(--title);
-		margin-top: 1rem;
+	.panel :global(h2) {
+		font-size: 1.25rem;
+		margin-top: 0.75rem;
 	}
-	dd {
-		margin: 0.25rem 0 0;
+	.panel > :global(h2:first-child) {
+		margin-top: 0;
 	}
-	dd ul {
-		padding-left: 1.2rem;
+	footer {
+		position: sticky;
+		bottom: 0;
+		padding: 0.6rem max(1rem, 3vw);
+		background: var(--ground);
+		border-top: 2px solid var(--line);
 	}
-	.lessons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
+	footer button {
+		width: 100%;
+		min-height: 3.25rem;
 	}
-	@media (min-width: 60rem) {
+	@media (min-width: 64rem), (orientation: landscape) and (max-height: 34rem) {
 		main {
-			grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-			align-items: start;
-		}
-		.back {
-			grid-column: 1 / -1;
+			grid-template: 100% / 1fr 1.1fr;
 		}
 	}
 </style>

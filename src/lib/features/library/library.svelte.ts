@@ -65,11 +65,10 @@ class Library {
 		if (had) return had;
 		return this.add({
 			name: entry.name,
-			text: entry.text ?? '',
+			text: entry.text,
 			terms: entry.terms,
 			groups: [...entry.groups],
 			from: entry.id,
-			...(entry.link && { link: entry.link.href }),
 			...more
 		});
 	}

@@ -20,10 +20,7 @@ test('finds a pattern and shows the finished piece', async ({ page }) => {
 	await expect(card(page, 'Simple beanie')).toBeVisible();
 });
 
-test('every pattern on offer has a picture that loads, or says where its photo is', async ({
-	page,
-	request
-}) => {
+test('every pattern on offer has a picture that loads', async ({ page, request }) => {
 	await page.goto('/');
 	const ready = page.getByRole('region', { name: 'Ready to make' });
 	const made = await ready
@@ -32,8 +29,6 @@ test('every pattern on offer has a picture that loads, or says where its photo i
 	expect(made).toHaveLength(await ready.getByRole('listitem').count());
 	for (const src of made)
 		expect((await request.get(src)).headers()['content-type']).toBe('image/webp');
-	const links = page.getByRole('region', { name: 'Free on other sites' });
-	await expect(links.getByText(/^Photo at/)).toHaveCount(await links.getByRole('listitem').count());
 });
 
 test('a heart saves it without moving it, and it lasts', async ({ page }) => {
@@ -83,17 +78,45 @@ test('makes a pattern from the library', async ({ page }) => {
 	await expect(page.getByText('70 stitches', { exact: true })).toBeVisible();
 });
 
-test('saves a link to another site, and hands it to the reader', async ({ page }) => {
-	await page.goto('/library/link-xo-blanket');
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+test('keeps a link saved before links came off the list', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Open a copy').setInputFiles({
+		name: 'copy.json',
+		mimeType: 'application/json',
+		buffer: Buffer.from(
+			JSON.stringify({
+				app: 'okay-crochet',
+				format: 1,
+				patterns: [
+					{
+						format: 1,
+						id: 'old',
+						craft: 'crochet',
+						name: 'XO blanket',
+						text: '',
+						terms: 'US',
+						link: 'https://tlycblog.com/xo-blanket/',
+						favorite: true,
+						groups: ['Baby'],
+						from: 'link-xo-blanket'
+					}
+				],
+				pictures: {}
+			})
+		)
+	});
+	await page.getByRole('button', { name: 'Favorites', exact: true }).click();
+	await page.getByRole('link', { name: /XO blanket/ }).click();
+	await expect(page.getByRole('link', { name: 'Open their page' })).toHaveAttribute(
+		'href',
+		'https://tlycblog.com/xo-blanket/'
+	);
 	await page.getByRole('link', { name: 'Read it in this app' }).click();
 	await expect(page.getByLabel('Web address of the pattern')).toHaveValue(/tlycblog\.com/);
-	await page.goto('/');
-	const mine = page.getByRole('region', { name: 'Saved on this device' });
-	await mine.getByRole('link', { name: /XO blanket/ }).click();
-	await page.getByRole('button', { name: 'Saved', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+	await page.goBack();
+	await page.getByRole('button', { name: 'Delete it' }).click();
+	await expect(page.getByRole('heading', { name: 'Patterns', level: 1 })).toBeVisible();
+	await expect(page.getByText('XO blanket')).toHaveCount(0);
 });
 
 test('draws the finished piece of a pattern you add', async ({ page }) => {
@@ -210,9 +233,6 @@ test('keeps the still picture where the device cannot draw in 3D', async ({ page
 test('turns a pattern you have saved, and draws it again when its words change', async ({
 	page
 }) => {
-	await page.goto('/library/link-xo-blanket');
-	await expect(page.getByText(/^Photo at/)).toBeVisible();
-	await expect(piece(page)).toHaveCount(0);
 	await page.goto('/library/ladybug');
 	await page.getByRole('button', { name: 'Make this' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');

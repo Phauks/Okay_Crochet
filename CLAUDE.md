@@ -12,4 +12,4 @@
 - `exact.ts` says a line in plain English from the designer's printed words, in their order. It only spells out; never drop, merge, reorder or sum up what they wrote.
 - On the Making screen one press is one round (Trevor, 2026-12-26). Your place moves only with "done", "I'm here" or stitch by stitch on your own round. Playing, skipping, the slider and the list only look.
 - Change a pattern's words only through `changed` in `library/read-pattern.ts`, which keeps your place in every part. What `short.ts` writes, `parse.ts` must read back as the same thing.
-- The library (`core/crochet/catalogue`) holds only patterns written for this app, with `source` saying so. Anyone else's is a link with plain facts, never its words or photos. After changing one, run `npm run pictures` and look at the result.
+- The library (`core/crochet/catalogue`) holds only patterns written for this app, with `source` saying so. Trevor, 2026-12-26: only list a pattern whose design the app holds, and show a picture drawn from it. Nobody else's is listed. After changing one, run `npm run pictures` and look at the result.
