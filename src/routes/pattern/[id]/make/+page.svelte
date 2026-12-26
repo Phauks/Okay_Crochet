@@ -9,8 +9,12 @@
 	const saved = $derived(library.get(id));
 	const text = $derived(saved?.text);
 	const terms = $derived(saved?.terms);
-	// Read again only when the words change, not at every stitch.
-	const read = $derived(text !== undefined && terms ? readPattern({ text, terms }) : undefined);
+	const size = $derived(saved?.size);
+	const options = $derived(saved?.options);
+	// Read again only when the words or choices change, not at every stitch.
+	const read = $derived(
+		text !== undefined && terms ? readPattern({ text, terms, size, options }) : undefined
+	);
 
 	/** The step being looked at, when it isn't the one you're on. It outlives a change of words. */
 	let look = $state(page.state.look?.step);
@@ -25,7 +29,7 @@
 <svelte:head><title>{saved?.name ?? 'Pattern'} · Okay Crochet</title></svelte:head>
 
 {#if saved && read?.worked[saved.part]?.rows.length}
-	{#key `${id}|${saved.part}|${terms}|${text}`}
+	{#key `${id}|${saved.part}|${terms}|${size}|${JSON.stringify(options)}|${text}`}
 		<MakeScreen
 			pattern={read.pattern}
 			worked={read.worked}

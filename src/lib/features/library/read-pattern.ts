@@ -5,15 +5,18 @@ import { findTerms } from '#lib/core/crochet/terms.ts';
 import { workPart, type Worked } from '#lib/core/crochet/work.ts';
 import { tidyColors } from '#lib/core/library/colors.ts';
 import { replaceLine } from '#lib/core/library/replace-line.ts';
-import type { SavedPattern } from '#lib/core/library/saved.ts';
+import type { Choices, SavedPattern } from '#lib/core/library/saved.ts';
 
 export interface ReadPattern {
 	pattern: Pattern;
 	worked: Worked[];
 }
 
-export function readPattern({ text, terms }: Pick<SavedPattern, 'text' | 'terms'>): ReadPattern {
-	const pattern = parsePattern(text, terms);
+/** All it takes to read a pattern: its words, how they're meant, and what was chosen in it. */
+export type Words = Pick<SavedPattern, 'text' | 'terms' | 'size' | 'options'>;
+
+export function readPattern({ text, terms, size, options }: Words): ReadPattern {
+	const pattern = parsePattern(text, terms, { size, options });
 	return { pattern, worked: pattern.parts.map(workPart) };
 }
 
@@ -29,24 +32,22 @@ export function progress(
 	};
 }
 
-/** Where a line is: which line of which part, or which finishing step. */
-export type Spot = { part: number; line: number } | { step: number };
+/** Where a line is: which line of which part, which finishing step, or which printed line. */
+export type Spot = { part: number; line: number } | { step: number } | { at: number };
 
-/** The pattern's words with one line changed. */
-export function withLine(text: string, { parts, finishing }: Pattern, at: Spot, now: string) {
-	const lines: string[] = [];
-	let index = -1;
-	// Parts made several times are printed once.
-	const first = 'part' in at ? at.part - ((parts[at.part].copy?.at ?? 1) - 1) : -1;
-	parts.forEach((part, p) => {
-		if ((part.copy?.at ?? 1) > 1) return;
-		part.lines.forEach((line, l) => {
-			if ('part' in at && p === first && l === at.line) index = lines.length;
-			lines.push(line.source);
-		});
-	});
-	if ('step' in at) index = lines.length + at.step;
-	return replaceLine(text, [...lines, ...finishing], index, now.replace(/\s+/g, ' ').trim());
+/** The pattern's words with one line changed. It's the printed line, with every size in it. */
+export function withLine(text: string, pattern: Pattern, spot: Spot, now: string) {
+	const at =
+		'at' in spot
+			? spot.at
+			: 'step' in spot
+				? pattern.finishingAt[spot.step]
+				: pattern.parts[spot.part].lines[spot.line].at!;
+	// Finishing steps are shown without their bullets, so those are left where they are.
+	const lines = pattern.printed.map((l, i) =>
+		pattern.finishingAt.includes(i) ? l.replace(/^[•*·°-]\s*/, '') : l
+	);
+	return replaceLine(text, lines, at, now.replace(/\s+/g, ' ').trim());
 }
 
 const named = (part: Part) => `${part.name.toLowerCase()} ${part.copy?.at ?? 1}`;
@@ -55,10 +56,13 @@ const named = (part: Part) => `${part.name.toLowerCase()} ${part.copy?.at ?? 1}`
 const termsAfter = (saved: SavedPattern, text: string): Terms =>
 	saved.termsChosen || saved.from ? saved.terms : (findTerms(text) ?? saved.terms);
 
-/** What to store after the words or terms change, with your place and your colors kept in every part. */
+/**
+ * What to store after the words, terms, size or options change, with your place and your colors
+ * kept in every part.
+ */
 export function changed(
 	saved: SavedPattern,
-	to: { text?: string; terms?: Terms }
+	to: { text?: string; terms?: Terms } & Choices
 ): Partial<SavedPattern> {
 	const now: Partial<SavedPattern> = to.terms
 		? { ...to, termsChosen: true }

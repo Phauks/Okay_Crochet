@@ -1,20 +1,27 @@
 <script lang="ts">
 	import type { Entry } from '#lib/core/library/entry.ts';
-	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import type { Choices, SavedPattern } from '#lib/core/library/saved.ts';
 	import { library } from './library.svelte.ts';
 
 	let {
 		saved,
 		entry,
+		picked,
 		words = false
-	}: { saved?: SavedPattern; entry?: Entry; words?: boolean } = $props();
+	}: {
+		saved?: SavedPattern;
+		entry?: Entry;
+		/** The size and options chosen before it's saved. */
+		picked?: Choices;
+		words?: boolean;
+	} = $props();
 	const on = $derived(saved?.favorite === true);
 	const name = $derived(saved?.name ?? entry?.name ?? '');
 
 	/** Making something a favorite saves it too. */
 	function press() {
 		if (saved) library.change(saved.id, { favorite: !on });
-		else if (entry) void library.keep(entry, { favorite: true });
+		else if (entry) void library.keep(entry, { ...picked, favorite: true });
 	}
 </script>
 

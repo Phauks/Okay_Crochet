@@ -1,11 +1,11 @@
 <script lang="ts">
 	// The finished piece, to turn and look at from any side. The still picture shows until it's
 	// ready, and stays where the device can't draw in 3D.
-	import { FINISHED } from '#lib/core/crochet/catalogue/own.ts';
 	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
 	import { untrack } from 'svelte';
 	import type { Entry } from '#lib/core/library/entry.ts';
-	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import type { Choices, SavedPattern } from '#lib/core/library/saved.ts';
+	import { planFor } from './pictures.ts';
 	import Finished from './Finished.svelte';
 	import type { Turning } from './turn.ts';
 
@@ -14,7 +14,8 @@
 		saved,
 		part,
 		label,
-		fill = false
+		fill = false,
+		chosen
 	}: {
 		entry?: Entry;
 		saved?: SavedPattern;
@@ -24,6 +25,8 @@
 		label?: string;
 		/** Takes the height it's given, rather than being square. */
 		fill?: boolean;
+		/** The size and options to show, for a pattern that isn't saved. */
+		chosen?: Choices;
 	} = $props();
 
 	// A saved copy whose words haven't changed is still put together the way the library shows it.
@@ -35,6 +38,8 @@
 	const terms = $derived(saved?.terms ?? entry?.terms ?? 'US');
 	const name = $derived(saved?.name ?? entry?.name ?? '');
 	const plan = $derived(own?.id);
+	const size = $derived((saved ?? chosen)?.size);
+	const options = $derived((saved ?? chosen)?.options);
 
 	let box = $state<HTMLElement>();
 	let live = $state(false);
@@ -44,8 +49,8 @@
 	$effect(() => {
 		if (!text || !box) return;
 		// New colors are painted on below, so the view stays as it was turned.
-		const words = { text, terms, colors: untrack(() => saved?.colors) };
-		const finished = plan ? FINISHED[plan] : undefined;
+		const words = { text, terms, size, options, colors: untrack(() => saved?.colors) };
+		const finished = planFor(plan, !!(size || options));
 		const holder = box;
 		// A fresh canvas each time, because one that has been let go can't be drawn on again.
 		const canvas = document.createElement('canvas');

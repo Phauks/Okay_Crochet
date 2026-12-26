@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import type { Facts } from '#lib/core/crochet/facts.ts';
+	import type { About } from '#lib/core/crochet/pattern.ts';
 	import type { Terms } from '#lib/core/crochet/parse.ts';
 	import { yarnColour } from '#lib/core/crochet/yarn.ts';
 	import type { Entry } from '#lib/core/library/entry.ts';
@@ -12,6 +13,7 @@
 		colors,
 		chosen,
 		entry,
+		about,
 		notes,
 		terms
 	}: {
@@ -19,6 +21,8 @@
 		chosen?: Record<string, string>;
 		facts: Facts;
 		entry?: Entry;
+		/** Gauge, yarn, hook and measurements as the pattern gives them, for the size chosen. */
+		about: readonly About[];
 		notes: readonly string[];
 		terms: Terms;
 	} = $props();
@@ -26,6 +30,14 @@
 	const share = (n: number) => Math.max(1, Math.round((n / facts.stitches) * 100));
 </script>
 
+{#if about.length}
+	<h2>What the pattern asks for</h2>
+	<ul class="needs">
+		{#each about as { text, at } (at)}
+			<li>{wording.is === 'short' ? text : sayNote(text, terms)}</li>
+		{/each}
+	</ul>
+{/if}
 {#if entry?.needs}
 	<h2>Have ready</h2>
 	<ul class="needs">
@@ -54,7 +66,7 @@
 		<p>{wording.is === 'short' ? note : sayNote(note, terms)}</p>
 	{/each}
 {/if}
-{#if !entry?.needs && !facts.yarns.length && !notes.length}
+{#if !entry?.needs && !about.length && !facts.yarns.length && !notes.length}
 	<p>The pattern doesn't say. Check the original for the yarn and hook.</p>
 {/if}
 

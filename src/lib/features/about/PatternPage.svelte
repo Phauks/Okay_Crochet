@@ -28,7 +28,7 @@
 		foot,
 		...shown
 	}: {
-		words: Pick<SavedPattern, 'text' | 'terms'>;
+		words: Pick<SavedPattern, 'text' | 'terms' | 'size' | 'options'>;
 		read: ReadPattern;
 		entry?: Entry;
 		saved?: SavedPattern;
@@ -71,7 +71,7 @@
 				<img src={photo} alt="The photographed pattern page this was read from" />
 			</div>
 		{:else if facts.stitches}
-			<Turn {entry} {saved} fill part={part?.at} label={part?.name} />
+			<Turn {entry} {saved} chosen={words} fill part={part?.at} label={part?.name} />
 		{/if}
 		<div class="over">
 			{#if photo && facts.stitches}
@@ -93,6 +93,7 @@
 					{entry}
 					{colors}
 					chosen={saved?.colors?.yarns}
+					about={read.pattern.about}
 					notes={read.pattern.notes}
 					terms={words.terms}
 				/>

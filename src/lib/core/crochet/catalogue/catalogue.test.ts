@@ -20,6 +20,18 @@ describe('the patterns that come with the app', () => {
 		if (put) expect(put).toHaveLength(parts.length);
 		expect(existsSync(`static/finished/${id}.webp`)).toBe(true);
 	});
+	it.each(CATALOGUE.map((e) => [e.id, e] as const))(
+		'%s adds up in every size and with every option',
+		(_, { text, terms }) => {
+			const { sizes, options } = parsePattern(text, terms);
+			for (const size of sizes?.names ?? [undefined])
+				for (const { key, names } of options.length ? options : [{ key: '', names: [''] }])
+					for (const name of names) {
+						const { parts } = parsePattern(text, terms, { size, options: { [key]: name } });
+						expect(parts.flatMap((p) => workPart(p).problems)).toEqual([]);
+					}
+		}
+	);
 	it('has one of each id, and a source for every one', () => {
 		expect(new Set(CATALOGUE.map((e) => e.id)).size).toBe(CATALOGUE.length);
 		for (const e of CATALOGUE) {

@@ -13,6 +13,12 @@
 	const finishing = $derived(read.pattern.finishing.length);
 	const difficulty = $derived(difficultyOf(read.pattern, read.worked));
 	const time = $derived(timeFor(read.pattern, read.worked, pace.rate));
+	const { sizes } = $derived(read.pattern);
+	const size = $derived(
+		sizes?.chosen
+			? [sizes.names[sizes.on], sizes.fits.at(sizes.on)].filter(Boolean).join(', ')
+			: entry?.size
+	);
 
 	const round = $derived(facts.parts.some((p) => p.rounds));
 	const flat = $derived(facts.parts.some((p) => p.rows));
@@ -20,7 +26,7 @@
 		[
 			['Difficulty', difficulty.level],
 			['Time', `About ${sayTime(time.minutes)}`],
-			['Size', entry?.size],
+			['Size', size],
 			['Pieces to make', facts.pieces],
 			['Stitches in all', facts.stitches.toLocaleString('en-US')],
 			['Yarn colors', facts.yarns.length || undefined],

@@ -8,7 +8,15 @@ import { tidyColors, type Colors } from './colors.ts';
 export const FORMAT = 1;
 export type Craft = 'crochet';
 
-export interface SavedPattern {
+/** What someone picked where a pattern gives a choice. Nothing here means it hasn't been picked. */
+export interface Choices {
+	/** The size being made, by the pattern's name for it. */
+	size?: string;
+	/** The name of the option picked, by which choice it is. */
+	options?: Record<string, string>;
+}
+
+export interface SavedPattern extends Choices {
 	format: typeof FORMAT;
 	id: string;
 	craft: Craft;
@@ -75,6 +83,17 @@ export function nameOf(text: string): string {
 
 const count = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
+function readChoices({ size, options }: Record<string, unknown>): Choices {
+	const picked =
+		typeof options === 'object' && options !== null
+			? Object.entries(options).filter((o): o is [string, string] => typeof o[1] === 'string')
+			: [];
+	return {
+		...(typeof size === 'string' && size && { size }),
+		...(picked.length && { options: Object.fromEntries(picked) })
+	};
+}
+
 /** The pattern in stored or shared data, or undefined when this build can't read it. */
 export function readSaved(json: unknown): SavedPattern | undefined {
 	if (typeof json !== 'object' || json === null) return undefined;
@@ -105,6 +124,7 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 			groups: [...new Set(p.groups.map(groupName).filter(Boolean))]
 		}),
 		...(typeof p.from === 'string' && p.from && { from: p.from }),
+		...readChoices(p),
 		...(colors && { colors })
 	};
 }

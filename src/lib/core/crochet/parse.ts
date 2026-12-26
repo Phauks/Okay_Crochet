@@ -1,5 +1,7 @@
 /** Reads written crochet instructions into data. Anything it can't read is kept and flagged, never guessed. */
-import type { Action, Line, Part, Pattern, Step, Stitch } from './pattern.ts';
+import type { Choices } from '../library/saved.ts';
+import type { About, Action, Line, Part, Pattern, Step, Stitch } from './pattern.ts';
+import { isMarker, settle } from './sizes.ts';
 
 export type Terms = 'US' | 'UK';
 
@@ -303,6 +305,10 @@ export function parseLine(source: string, terms: Terms = 'US'): Line {
 	const line = blank(source, /^row/i.test(word) ? 'row' : 'round');
 	line.from = +from;
 	line.to = +(to ?? from);
+	if (line.to < line.from) {
+		line.unread = `${from} to ${to}`;
+		return line;
+	}
 
 	let text = body.trim();
 	// The printed count: "(18)", "[18 sts]", "(19 sc)", "- 18 sts". Sentences after it are notes.
@@ -461,6 +467,11 @@ const YARN = /\b(MC|C[A-Z]|[A-Z](?=\s*=))\s*[=:–-]*\s*((?:[a-z]+[ -]){0,2}[a-z
 /** What a page says to know before starting. A list of yarns is known by its colours. */
 const ADVICE = /^(?:notes?:|gauge\b|small amount\b)/i;
 
+/** A line without the numbers for other sizes. */
+const oneSize = (s: string) => s.replace(/(\d)\s*(?:[([{][\d\s,;|/.–-]+[)\]}]\s*)+/g, '$1 ');
+/** Ends in the middle of a list of numbers, one for each size. */
+const HALF_LIST = /\d\s*[([{][\d\s,;/.–-]*$/;
+
 /** Puts lines that wrapped on the page back together. */
 function unwrap(text: string): string[] {
 	const rows: string[] = [];
@@ -474,43 +485,112 @@ function unwrap(text: string): string[] {
 		const row = HEAD.test(last);
 		const goesOn = /^(?:[a-z(]|\d+\s*(?:times|x)\b|[-–—]\s*\d)/.test(s) && !/^x?\s*$/.test(s);
 		const isNew =
-			HEAD.test(s) || (!row && /^(ch|chain)\s*\d+/i.test(s)) || (COPIES.test(s) && !goesOn);
-		const joins = isNew
-			? false
-			: row
-				? goesOn ||
-					/^[([]\s*\d+[^)\]]*[)\]]\.?$/.test(s) ||
-					!(/[)\].]$/.test(last) || COMPLETE.test(last))
-				: goesOn && (last.length > 30 || /^[•*·]/.test(last)) && !/[.!?:]$/.test(last);
+			HEAD.test(s) ||
+			isMarker(s) ||
+			(!row && /^(ch|chain)\s*\d+/i.test(s)) ||
+			(COPIES.test(s) && !goesOn);
+		const joins = HALF_LIST.test(last)
+			? /^[\d–-]/.test(s)
+			: isNew
+				? false
+				: row
+					? goesOn ||
+						/^[([]\s*\d+[^)\]]*[)\]]\.?$/.test(s) ||
+						!(/[)\].]$/.test(last) || COMPLETE.test(last) || COMPLETE.test(oneSize(last)))
+					: goesOn && (last.length > 30 || /^[•*·]/.test(last)) && !/[.!?:]$/.test(last);
 		if (joins) rows[rows.length - 1] = `${last} ${s}`;
 		else rows.push(s);
 	}
 	return rows.filter(Boolean);
 }
 
-/** Joins printed lines that wrapped, then splits a text into named parts. */
-export function parsePattern(text: string, terms: Terms = 'US'): Pattern {
+const GAUGE = /^\W*(?:gauge|tension)\b/i;
+const NEEDS =
+	/^\W*(?:yarns?|materials?|supplies|(?:crochet )?hooks?|needles?|notions|you(?:['’]ll| will) need|what you(?:['’]ll)? need)\b/i;
+const MEASURES =
+	/^\W*(?:(?:finished|final|actual|body|garment|to fit|fits|total|upper) )*(?:sizes?|measurements?|dimensions|bust|chest|waist|hips?|head|foot|hand|length|width|height|circumference|sleeves?)\b[^:]{0,40}:/i;
+/** An amount of something, which carries on a list of what's needed. */
+const AMOUNT =
+	/^[•*·-]\s*\S|\d\s*(?:[([][\d\s,;/.–-]+[)\]]\s*)*(?:"|yards?\b|yds?\b|m\b|g\b|grams?\b|oz\b|skeins?\b|balls?\b|mm\b|cm\b|in(?:ch(?:es)?)?\b|st(?:itche)?s\b)/i;
+
+/** What's printed ahead of the first round about gauge, yarn, hook and size, by its place. */
+function aboutIn(rows: readonly { text: string; at: number }[]): Map<number, About> {
+	const out = new Map<number, About>();
+	let kind: About['kind'] | undefined;
+	for (const { text: whole, at } of rows) {
+		if (HEAD.test(whole) || /^\W*(?:ch|chain)\s*\d/i.test(whole)) break;
+		const text = whole.replace(/\s+/g, ' ');
+		const starts = GAUGE.test(text)
+			? 'gauge'
+			: NEEDS.test(text)
+				? 'needs'
+				: MEASURES.test(text)
+					? 'measures'
+					: undefined;
+		const alone = starts && /^\W*[^:\d]{0,24}:?$/.test(text);
+		/** "For the striped version:", in a list of what's needed. */
+		const under = kind === 'needs' && /^(?:for|or|if)\b[^:]{3,60}:$/i.test(text);
+		if (!starts && !under && !AMOUNT.test(text) && !text.match(YARN)) kind = undefined;
+		kind = starts ?? kind;
+		// Yarn colors have a list of their own.
+		if (!kind || alone || text.match(YARN)) continue;
+		out.set(at, { kind, text: text.replace(/^[•*·]\s*/, ''), at });
+	}
+	return out;
+}
+
+const bareOf = (s: string) => s.replace(COPIES, '').replace(/:$/, '').trim();
+/** Short words on a line of their own, which could name a part. */
+const titled = (s: string) => {
+	const bare = bareOf(s);
+	return (
+		bare.length > 2 &&
+		bare.length < 40 &&
+		!/[.!?,;]$/.test(bare) &&
+		!/\d/.test(bare) &&
+		!/^[•*·]/.test(s)
+	);
+};
+
+/**
+ * Joins printed lines that wrapped, settles them for the size and options chosen, then splits
+ * them into named parts.
+ */
+export function parsePattern(text: string, terms: Terms = 'US', choices: Choices = {}): Pattern {
 	const colours = new Map([...text.matchAll(YARN)].map((m) => [m[1], m[2]]));
-	const rows = unwrap(text);
-	const lines = rows.map((s) => parseLine(s, terms));
+	const printed = unwrap(text);
+	const {
+		rows: settled,
+		sizes,
+		options
+	} = settle(printed, choices, (s) => titled(s) && !HEAD.test(s) && !/^(?:ch|chain)\b/i.test(s));
+	const about = aboutIn(settled.filter((r) => r.at !== sizes?.at));
+	const rows = settled.map((r) => r.text);
+	const lines = settled.map((r): Line => {
+		const line = parseLine(r.text, terms);
+		return {
+			...line,
+			at: r.at,
+			...(printed[r.at] !== r.text && { printed: printed[r.at] }),
+			...(r.unclear && { unclear: r.unclear }),
+			...(r.passed && { passed: r.passed })
+		};
+	});
 	const parts: Part[] = [];
 	const notes: string[] = [];
-	const finishing: string[] = [];
+	const finishing: { text: string; at: number }[] = [];
 	let sewing = false;
 	const numbered = (l: Line) => l.kind === 'round' || l.kind === 'row';
 
 	lines.forEach((line, i) => {
 		const s = rows[i];
 		if (line.yarn) line.yarn.colour = colours.get(line.yarn.code);
-		const bare = s.replace(COPIES, '').replace(/:$/, '').trim();
+		if (about.has(line.at!) || line.at === sizes?.at) return;
+		const bare = bareOf(s);
 		let heading =
 			line.kind === 'note' &&
 			line.unread === undefined &&
-			bare.length > 2 &&
-			bare.length < 40 &&
-			!/[.!?,;]$/.test(bare) &&
-			!/\d/.test(bare) &&
-			!/^[•*·]/.test(s) &&
+			titled(s) &&
 			// Among the finishing steps, a short line is more likely half a sentence than a new part.
 			(!sewing || s.endsWith(':') || s === s.toUpperCase());
 		if (heading && parts.length) {
@@ -521,7 +601,7 @@ export function parsePattern(text: string, terms: Terms = 'US'): Pattern {
 		}
 		if (sewing && !heading && line.kind === 'note') {
 			if (SMALL_PRINT.test(s)) sewing = false;
-			else finishing.push(s.replace(/^[•*·°-]\s*/, ''));
+			else finishing.push({ text: s.replace(/^[•*·°-]\s*/, ''), at: line.at! });
 			return;
 		}
 		if (heading) sewing = FINISHING.test(bare);
@@ -534,10 +614,16 @@ export function parsePattern(text: string, terms: Terms = 'US'): Pattern {
 		} else if (parts.length === 0) parts.push({ name: 'Piece', lines: [line] });
 		else parts.at(-1)!.lines.push(line);
 	});
+	const steps = finishing.filter((f) => f.text.length > 2);
 	return {
+		printed,
+		...(sizes && { sizes }),
+		options,
+		about: [...about.values()],
 		// The two sides of a page often say the same thing twice.
 		notes: notes.filter((n, i) => !notes.some((m, j) => m.includes(n) && (m !== n || j < i))),
-		finishing: finishing.filter((f) => f.length > 2),
+		finishing: steps.map((f) => f.text),
+		finishingAt: steps.map((f) => f.at),
 		parts: parts
 			.filter((p) => p.lines.some((l) => l.kind !== 'note' || l.unread !== undefined))
 			.flatMap((p) =>
