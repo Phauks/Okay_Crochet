@@ -118,7 +118,6 @@
 		list-style: none;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		scrollbar-width: thin;
 		display: grid;
 		gap: 0.25rem;
 		align-content: start;

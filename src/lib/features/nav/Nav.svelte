@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import InstallApp from '../install/InstallApp.svelte';
 	import { library } from '../library/library.svelte.ts';
+	import { sidebar } from './sidebar.svelte.ts';
+
+	// The width every screen leaves for the sidebar hangs on this.
+	$effect.pre(() => {
+		document.documentElement.toggleAttribute('data-narrow', sidebar.narrow);
+	});
 
 	/** The pattern you were last making. */
 	const making = $derived(library.all.find((p) => p.places.some((n) => n > 0)));
@@ -32,14 +39,33 @@
 	]);
 </script>
 
-<nav aria-label="Main">
-	<b>Okay Crochet</b>
+<nav aria-label="Main" class={{ narrow: sidebar.narrow }}>
+	<div class="top">
+		<b>Okay Crochet</b>
+		<button
+			aria-expanded={!sidebar.narrow}
+			aria-label="Sidebar labels"
+			title={sidebar.narrow ? 'Expand the sidebar' : 'Collapse the sidebar'}
+			onclick={() => sidebar.toggle()}
+		>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M4 5h16v14H4zM9.5 5v14" />
+				<path d={sidebar.narrow ? 'm13.5 9.5 2.5 2.5-2.5 2.5' : 'm16 9.5-2.5 2.5 2.5 2.5'} />
+			</svg>
+		</button>
+	</div>
 	{#each links as { href, label, on, icon } (label)}
-		<a {href} aria-current={on ? 'page' : undefined} aria-disabled={!href || undefined}>
+		<a
+			{href}
+			aria-current={on ? 'page' : undefined}
+			aria-disabled={!href || undefined}
+			title={sidebar.narrow ? label : undefined}
+		>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
-			{label}
+			<span>{label}</span>
 		</a>
 	{/each}
+	<div class="foot"><InstallApp sidebar iconOnly={sidebar.narrow} /></div>
 </nav>
 
 <style>
@@ -55,7 +81,8 @@
 		background: var(--ground);
 		border-top: 2px solid var(--raised);
 	}
-	b {
+	.top,
+	.foot {
 		display: none;
 	}
 	a {
@@ -92,17 +119,54 @@
 			height: auto;
 			grid-auto-flow: row;
 			grid-auto-columns: auto;
-			align-content: start;
+			grid-template-rows: repeat(5, auto) 1fr;
+			align-content: stretch;
+			overflow-y: auto;
 			gap: 0.25rem;
 			padding: calc(1.25rem + var(--head)) 0.75rem 1.25rem
 				calc(0.75rem + env(safe-area-inset-left, 0px));
 			border-top: 0;
 			border-right: 2px solid var(--raised);
 		}
-		b {
+		.top {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.25rem;
+			padding-bottom: 0.75rem;
+		}
+		.foot {
 			display: block;
+			align-self: end;
+		}
+		b {
 			font: 800 1.35rem/1.1 var(--title);
-			padding: 0 0.75rem 1rem;
+			padding-left: 0.75rem;
+		}
+		.top button {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 2.75rem;
+			padding: 0;
+			background: none;
+		}
+		.top button:hover {
+			background: var(--raised);
+		}
+		.narrow .top {
+			justify-content: center;
+		}
+		.narrow b {
+			display: none;
+		}
+		/* Still there for screen readers. */
+		.narrow span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
 		}
 		a {
 			grid-template-columns: auto 1fr;
@@ -114,6 +178,11 @@
 			padding: 0 0.75rem;
 			border-radius: 0.75rem;
 			font-size: 1.0625rem;
+		}
+		.narrow a {
+			grid-template-columns: auto;
+			place-content: center;
+			padding: 0;
 		}
 		a[aria-current] {
 			background: var(--now);

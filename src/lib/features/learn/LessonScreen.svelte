@@ -52,7 +52,7 @@
 	.lesson {
 		height: 100%;
 		display: grid;
-		grid-template: 40% minmax(0, 1fr) / 100%;
+		grid-template: 45% minmax(0, 1fr) / 100%;
 	}
 	.stage {
 		position: relative;
