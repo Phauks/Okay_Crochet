@@ -307,6 +307,43 @@ test('goes straight to any part, and keeps your place in each', async ({ page })
 	await expect(page.getByRole('button', { name: 'Round 2 done' })).toBeVisible();
 });
 
+test('shows the parts coming together, a finishing step at a time', async ({ page }) => {
+	await page.goto('/library/bear');
+	await page.getByRole('button', { name: 'Create' }).click();
+	await openPart(page, 'Put it together');
+	const step = page.locator('.join [aria-current]');
+	await expect(step).toContainText('Sew the nose to the front of the head');
+	await expect(page.getByRole('img', { name: /^Step 1 of putting it together/ })).toBeVisible();
+	await page.getByRole('button', { name: 'Step 1 done' }).click();
+	await page.getByRole('button', { name: 'The one after' }).click();
+	await expect(step).toContainText('Sew the open end of the body under the head');
+	await expect(step).toBeInViewport();
+	await expect(page.getByText('Body, before you sew: Stuff it firmly.')).toBeVisible();
+	await page.getByRole('button', { name: /Sew the legs to the front/ }).click();
+	await expect(page.getByText('Step 5 of 5')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'The one after' })).toBeDisabled();
+	await openPart(page, 'Head');
+	await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
+});
+
+test('says when to put the stuffing in, before the opening gets small', async ({ page }) => {
+	await page.goto('/library/chick');
+	await page.getByRole('button', { name: 'Create' }).click();
+	const now = page.getByRole('heading', { name: 'Stuff it after this' });
+	await page.getByRole('slider', { name: 'Step' }).fill('11');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Round 12');
+	await expect(now).toHaveCount(0);
+	await page.getByRole('button', { name: 'The one after' }).click();
+	await expect(now).toBeVisible();
+	await expect(page.getByText(/^First: Put the eyes in between Rounds 6 and 7/)).toBeVisible();
+	await page.getByRole('button', { name: "I'm here" }).click();
+	await page.getByRole('button', { name: 'Show the stuffing' }).click();
+	await page.getByRole('button', { name: 'Back to the round' }).click();
+	await page.getByRole('button', { name: 'Round 13 done, now stuff it' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Round 14');
+	await expect(now).toHaveCount(0);
+});
+
 test('shows how to make a stitch without leaving the round', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByRole('button', { name: 'Create' }).click();
