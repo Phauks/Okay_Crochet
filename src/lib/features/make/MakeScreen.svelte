@@ -44,7 +44,6 @@
 		at = $bindable(),
 		look = $bindable(),
 		choose,
-		back,
 		saved
 	}: {
 		pattern: Pattern;
@@ -55,7 +54,6 @@
 		/** The step being looked at, when it isn't the one you're on. */
 		look?: number;
 		choose: (part: number) => void;
-		back: { href: string; label: string };
 		/** The pattern as kept, when its words can be changed from here. */
 		saved?: SavedPattern;
 	} = $props();
@@ -399,9 +397,6 @@
 			/>
 		</Canvas>
 		<div class="top">
-			<a class="button" href={back.href} aria-label={back.label}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
-			</a>
 			{#if many && !roomy.current}<div class="parts">{@render every(false)}</div>{/if}
 		</div>
 		<div class="view">
@@ -668,22 +663,15 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.view button,
-	.top a,
 	.parts {
 		pointer-events: auto;
 	}
-	.view button,
-	.top a {
+	.view button {
 		flex: none;
 		padding-inline: 0.85rem;
 	}
-	.view button:not([aria-pressed='true']),
-	.top a {
+	.view button:not([aria-pressed='true']) {
 		background: var(--ground);
-	}
-	.top a {
-		width: 2.75rem;
-		padding: 0;
 	}
 	.marks {
 		margin-left: auto;

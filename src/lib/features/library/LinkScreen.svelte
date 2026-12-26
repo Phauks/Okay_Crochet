@@ -21,7 +21,6 @@
 <svelte:head><title>{saved.name} · Okay Crochet</title></svelte:head>
 
 <main>
-	<a class="button" href="/">All patterns</a>
 	<section>
 		<h1>{saved.name}</h1>
 		<p>
@@ -56,9 +55,6 @@
 		align-content: start;
 		justify-items: start;
 		gap: 1rem;
-	}
-	main > a {
-		background: var(--ground);
 	}
 	section {
 		background: var(--ground);

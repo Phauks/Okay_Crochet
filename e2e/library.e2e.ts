@@ -59,7 +59,7 @@ test('files a pattern under a category of your own', async ({ page }) => {
 	await dialog.getByRole('button', { name: 'Add it' }).click();
 	await expect(dialog.getByLabel('For Sam')).toBeChecked();
 	await dialog.getByRole('button', { name: 'Done' }).click();
-	await page.getByRole('link', { name: 'All patterns' }).click();
+	await page.getByRole('link', { name: 'Back to Patterns' }).click();
 	await page.getByLabel('Category').selectOption('For Sam');
 	await expect(page.getByRole('region', { name: 'My projects' }).getByRole('listitem')).toHaveCount(
 		1
@@ -185,7 +185,7 @@ test('turns a pattern you have saved, and draws it again when its words change',
 }) => {
 	await page.goto('/library/ladybug');
 	await page.getByRole('button', { name: 'Create' }).click();
-	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('link', { name: /^Back to / }).click();
 	await expect(page.getByLabel('Pattern name')).toHaveValue('Ladybug');
 	await expect(page.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();
 	await expect(piece(page)).toBeVisible({ timeout: 20_000 });
@@ -240,6 +240,6 @@ test('shows everything about a pattern before you make it', async ({ page }) => 
 	await about.getByRole('button', { name: /^Putting it together/ }).click();
 	await expect(about.getByRole('heading', { name: 'Putting it together' })).toBeVisible();
 	await expect(piece(page)).toHaveAccessibleName(/^Sitting bear, finished/);
-	await page.getByRole('link', { name: 'All patterns' }).click();
+	await page.getByRole('link', { name: 'Back to Patterns' }).click();
 	await expect(page.getByRole('heading', { name: 'Patterns', level: 1 })).toBeVisible();
 });

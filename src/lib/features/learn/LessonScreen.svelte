@@ -18,7 +18,6 @@
 	<div class="lesson">
 		<div class="stage">
 			{#key lesson.id}<LessonPiece {lesson} />{/key}
-			{#if !wide.current}<a class="button" href="/learn">All stitches</a>{/if}
 		</div>
 		<section>
 			<h1>{lesson.name}</h1>
@@ -56,12 +55,6 @@
 	}
 	.stage {
 		position: relative;
-	}
-	.stage > a {
-		position: absolute;
-		top: 0.75rem;
-		left: 0.75rem;
-		background: var(--ground);
 	}
 	section {
 		background: var(--ground);

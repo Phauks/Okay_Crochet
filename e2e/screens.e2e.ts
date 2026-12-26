@@ -192,3 +192,26 @@ test('one stitch plays through by itself, once', async ({ page }) => {
 	await again.click();
 	await expect(page.getByText('Step 1 of 3')).toBeVisible();
 });
+
+test('a trail leads up from every page, back to where you were', async ({ page }, { project }) => {
+	await page.goto('/');
+	const card = page.getByRole('link', { name: /Strawberry/ }).first();
+	await card.scrollIntoViewIfNeeded();
+	await page.evaluate(() => scrollBy(0, 150));
+	const was = await page.evaluate(() => scrollY);
+	expect(was).toBeGreaterThan(0);
+	await card.click();
+	const trail = page.getByRole('navigation', { name: 'Where you are' });
+	await expect(trail.getByText('Strawberry')).toHaveAttribute('aria-current', 'page');
+	await trail.getByRole('link', { name: 'Patterns', exact: true }).click();
+	await expect(trail).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(was, -1);
+
+	// Opened straight from an address, it still leads up.
+	await page.goto('/learn/chain/practise');
+	await trail.getByRole('link', { name: 'Back to Chain' }).click();
+	await expect(page).toHaveURL(/learn\/chain$/);
+	if (project.name === 'laptop') return expect(trail).toHaveCount(0);
+	await trail.getByRole('link', { name: 'Learn', exact: true }).click();
+	await expect(page).toHaveURL(/learn$/);
+});
