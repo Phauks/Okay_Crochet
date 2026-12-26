@@ -170,6 +170,8 @@
 		visibility: visible;
 	}
 	p {
+		/* Two lines are no taller than the button, so naming a part doesn't move the piece. */
+		line-height: 1.25;
 		color: var(--soft);
 	}
 	button {

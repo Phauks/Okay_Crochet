@@ -23,6 +23,8 @@ test('finds a pattern and shows the finished piece', async ({ page }) => {
 test('every pattern on offer has a picture that loads', async ({ page, request }) => {
 	await page.goto('/');
 	const ready = page.getByRole('region', { name: 'Ready to make' });
+	// Counting doesn't wait, so wait for the list first.
+	await expect(ready.getByRole('listitem').first()).toBeVisible();
 	const made = await ready
 		.getByRole('img')
 		.evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));
@@ -240,4 +242,41 @@ test('turns a pattern you have saved, and draws it again when its words change',
 	const first = await look(page);
 	await page.getByRole('button', { name: 'UK' }).click();
 	await expect.poll(() => look(page), { timeout: 20_000 }).not.toBe(first);
+});
+
+test('shows everything about a pattern before you make it', async ({ page }) => {
+	await page.goto('/library/bear');
+	const about = page.getByRole('tabpanel');
+	const tab = (name: string) => page.getByRole('tab', { name });
+	await expect(about.getByText('1,464')).toBeVisible();
+	await tab("You'll need").click();
+	await expect(about.getByText('3.5 mm hook')).toBeVisible();
+	await expect(about.getByText('Cream (B)')).toBeVisible();
+
+	await tab('Instructions').click();
+	await expect(piece(page)).toHaveAccessibleName(/^Head of Sitting bear/);
+	await expect(about.getByText('17 rounds, 432 stitches')).toBeVisible();
+	await about.getByRole('button', { name: 'Next: Body' }).click();
+	await expect(piece(page)).toHaveAccessibleName(/^Body of Sitting bear/);
+	await expect(about.getByRole('heading', { name: 'Body' })).toBeInViewport();
+	await about.getByRole('button', { name: /All parts/ }).click();
+	await page.getByRole('dialog').getByRole('button', { name: /^Arms/ }).click();
+	await expect(about.getByText('Make 2, 9 rounds, 102 stitches each')).toBeVisible();
+	// The address holds the tab and part, so coming back returns to them.
+	await page.reload();
+	await expect(about.getByRole('heading', { name: 'Arms' })).toBeVisible();
+
+	await tab('Instructions').press('ArrowRight');
+	await expect(tab('Stitches')).toBeFocused();
+	await about.getByRole('button', { name: 'Magic ring' }).click();
+	await expect(page.getByRole('dialog', { name: 'Magic ring' })).toBeVisible();
+	await page.getByRole('button', { name: 'Close' }).click();
+	await expect(page).toHaveURL(/library\/bear/);
+
+	await tab('Overview').click();
+	await about.getByRole('button', { name: /^Putting it together/ }).click();
+	await expect(about.getByRole('heading', { name: 'Putting it together' })).toBeVisible();
+	await expect(piece(page)).toHaveAccessibleName(/^Sitting bear, finished/);
+	await page.getByRole('link', { name: 'All patterns' }).click();
+	await expect(page.getByRole('heading', { name: 'Patterns', level: 1 })).toBeVisible();
 });

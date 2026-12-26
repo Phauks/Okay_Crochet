@@ -61,6 +61,24 @@ export const stepAt = (steps: readonly OneStep[], stitch: number): number =>
 		steps.findLastIndex((s) => s.start <= stitch)
 	);
 
+export const nameOfStep = (s: OneStep): string =>
+	s.kind === 'chain' ? 'Starting chain' : `${s.kind === 'round' ? 'Round' : 'Row'} ${s.number}`;
+
+/** How far along a part is with this many stitches made, in a few words and from 0 to 1. */
+export function howFar(steps: readonly OneStep[], made: number): { status: string; full: number } {
+	const last = steps.at(-1);
+	if (!last) return { status: 'Nothing to make', full: 0 };
+	const total = last.start + last.count;
+	if (made <= 0) return { status: 'Not started', full: 0 };
+	if (made >= total) return { status: 'Done', full: 1 };
+	const step = steps[stepAt(steps, made)];
+	const name = nameOfStep(step);
+	return {
+		status: step.kind === 'chain' ? name : `${name} of ${last.number}`,
+		full: made / total
+	};
+}
+
 /** The step a line is made in. A note such as "Stuff" goes with the step after it, or the last. */
 export const stepOfLine = (steps: readonly OneStep[], line: number): number => {
 	const found = steps.findIndex((s) => s.line >= line);

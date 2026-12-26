@@ -1,9 +1,13 @@
 /** Which stitches a pattern is made of, for looking patterns up by them and learning them first. */
-import type { Step, Stitch } from './pattern.ts';
+import type { Line, Step, Stitch } from './pattern.ts';
 import { parsePattern, type Terms } from './parse.ts';
 
 /** The lessons that teach what a pattern needs, by id, easiest first. */
-export function lessonsFor(text: string, terms: Terms): string[] {
+export const lessonsFor = (text: string, terms: Terms): string[] =>
+	lessonsIn(parsePattern(text, terms).parts.flatMap((p) => p.lines));
+
+/** The same for some of a pattern's lines, such as the one being made. */
+export function lessonsIn(lines: readonly Line[]): string[] {
 	const found = new Set<string>();
 	const LESSON: Record<Stitch, string> = {
 		ch: 'chain',
@@ -23,12 +27,11 @@ export function lessonsFor(text: string, terms: Terms): string[] {
 			}
 		}
 	};
-	for (const part of parsePattern(text, terms).parts)
-		for (const line of part.lines) {
-			look(line.steps);
-			if (line.start === 'ring' && !line.ring) found.add('magic-ring');
-			if (line.chain) found.add('chain');
-		}
+	for (const line of lines) {
+		look(line.steps);
+		if (line.start === 'ring' && !line.ring) found.add('magic-ring');
+		if (line.chain) found.add('chain');
+	}
 	return ORDER.filter((id) => found.has(id));
 }
 const ORDER = [

@@ -107,7 +107,7 @@ test('reads two pages chosen together as one pattern', async ({ page }) => {
 test('changes a line while making, and the piece and your place follow', async ({ page }) => {
 	await paste(page, `${BEAR}\n\nBody\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)`);
 	await page.getByRole('button', { name: 'Start making' }).click();
-	await page.getByRole('button', { name: 'Body' }).click();
+	await openPart(page, 'Body');
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	await page.getByRole('button', { name: 'Stitch by stitch' }).click();
 	await page.getByRole('button', { name: 'Forward one stitch' }).click();
@@ -124,7 +124,7 @@ test('changes a line while making, and the piece and your place follow', async (
 	await expect(page.getByRole('button', { name: 'Body done' })).toBeVisible();
 
 	// The head starts with the same words, and is left alone.
-	await page.getByRole('button', { name: 'Head' }).click();
+	await openPart(page, 'Head');
 	await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 });
 
@@ -234,7 +234,7 @@ test('leads from one part to the next, and then to putting it together', async (
 	await page.getByRole('button', { name: 'Head done, start Body' }).click();
 	await page.getByRole('button', { name: 'Body done, put it together' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Put it together');
-	await page.getByRole('button', { name: 'Head', exact: true }).click();
+	await openPart(page, 'Head');
 	await expect(page.getByRole('button', { name: 'Start Body' })).toBeVisible();
 });
 
@@ -277,4 +277,41 @@ test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 			true
 		);
 	}
+});
+
+/** The parts are listed down the side of a wide screen, and behind a button on a phone. */
+async function openPart(page: Page, name: string) {
+	await expect(page).toHaveURL(/make$/);
+	await expect(page.getByRole('link', { name: 'Whole pattern' })).toBeVisible();
+	const button = page.getByRole('button', { name: /All parts$/ });
+	if (await button.isVisible()) await button.click();
+	await page.locator('.part').filter({ hasText: name }).first().click();
+}
+
+test('goes straight to any part, and keeps your place in each', async ({ page }) => {
+	await page.goto('/library/bear');
+	await page.getByRole('button', { name: 'Make this' }).click();
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Round 1 done' }).click();
+	await openPart(page, 'Legs 2 of 2');
+	await expect(page.getByText('Round 1 of 9')).toBeVisible();
+	await page.getByRole('button', { name: 'Round 1 done' }).click();
+	await openPart(page, 'Put it together');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Put it together');
+	await openPart(page, 'Head Round 2 of 17');
+	await expect(page.getByRole('button', { name: 'Round 2 done' })).toBeVisible();
+});
+
+test('shows how to make a stitch without leaving the round', async ({ page }) => {
+	await paste(page, BEAR);
+	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Magic ring', exact: true }).click();
+	await expect(page).toHaveURL(/make$/);
+	const help = page.getByRole('dialog', { name: 'Magic ring' });
+	await expect(help).toContainText('Pull the tail to close the hole.');
+	await page.keyboard.press('ArrowRight');
+	await help.getByRole('button', { name: 'Close' }).click();
+	await expect(help).toBeHidden();
+	await expect(page).toHaveURL(/make$/);
+	await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 });

@@ -76,6 +76,9 @@
 		/* Clear of the tabs, which stay at the top. */
 		scroll-margin-top: 4rem;
 	}
+	.top :global(button.open) {
+		background: var(--raised);
+	}
 	.soft {
 		color: var(--soft);
 	}

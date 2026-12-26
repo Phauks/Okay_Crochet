@@ -1,28 +1,29 @@
 <script lang="ts">
+	import StitchButtons from '../learn/StitchButtons.svelte';
 	import type { Facts } from '#lib/core/crochet/facts.ts';
 	import type { Lesson } from '#lib/core/crochet/lessons.ts';
 	import type { Terms } from '#lib/core/crochet/parse.ts';
 
 	let { facts, lessons, terms }: { facts: Facts; lessons: Lesson[]; terms: Terms } = $props();
-	const times = (n: number) => (n === 1 ? 'Once' : `${n.toLocaleString('en-US')} times`);
+	const times = (n: number) => (n === 1 ? 'used once' : `used ${n.toLocaleString('en-US')} times`);
 </script>
 
 <p>Everything this pattern asks for. Press one to see how it's made.</p>
 <ul>
 	{#each lessons as l (l.id)}
 		<li>
-			<a href="/learn/{l.id}">
-				<b>{l.name}</b>
+			<div>
+				<StitchButtons lessons={[l]} />
 				<span>
 					{[
-						l.short && `Written ${terms === 'UK' ? l.short.uk : l.short.us}`,
+						l.short && `written ${terms === 'UK' ? l.short.uk : l.short.us}`,
 						facts.uses[l.id] && times(facts.uses[l.id]!)
 					]
 						.filter(Boolean)
-						.join('. ')}
+						.join(', ')}
 				</span>
-				<p>{l.what}</p>
-			</a>
+			</div>
+			<p>{l.what}</p>
 		</li>
 	{/each}
 </ul>
@@ -33,20 +34,29 @@
 		display: grid;
 		gap: 0.5rem;
 	}
-	a {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0 1rem;
+	li {
+		display: grid;
+		gap: 0.4rem;
 		padding: 0.8rem 0.9rem;
 		border-radius: 0.75rem;
 		background: var(--raised);
-		text-decoration: none;
 	}
-	p {
-		flex-basis: 100%;
+	div {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.25rem 1rem;
+	}
+	li :global(button[aria-haspopup]) {
+		background: var(--ground);
+	}
+	/* Only the first letter, since abbreviations are written small. */
+	span::first-letter {
+		text-transform: uppercase;
 	}
 	span {
+		display: inline-block;
 		color: var(--soft);
 	}
 </style>
