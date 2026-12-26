@@ -43,7 +43,8 @@
 
 	$effect(() => {
 		if (!text || !box) return;
-		const words = { text, terms };
+		// New colors are painted on below, so the view stays as it was turned.
+		const words = { text, terms, colors: untrack(() => saved?.colors) };
 		const finished = plan ? FINISHED[plan] : undefined;
 		const holder = box;
 		// A fresh canvas each time, because one that has been let go can't be drawn on again.
@@ -72,6 +73,7 @@
 						}
 					}
 				);
+				if (saved?.colors !== words.colors) mine.paint(saved?.colors);
 			})
 			.catch((error) => {
 				console.warn(error);
@@ -84,6 +86,11 @@
 			turning = undefined;
 			canvas.remove();
 		};
+	});
+	const colors = $derived(saved?.colors);
+	$effect(() => {
+		void colors;
+		untrack(() => turning?.paint(colors));
 	});
 	$effect(() => {
 		// Reads `live` for the same reason as below.
