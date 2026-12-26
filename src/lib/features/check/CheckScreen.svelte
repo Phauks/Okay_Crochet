@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { sayPattern } from '#lib/core/crochet/english.ts';
-	import { sayNote } from '#lib/core/crochet/exact.ts';
+	import { sayLine, sayNote } from '#lib/core/crochet/exact.ts';
 	import type { Line, MadeRow } from '#lib/core/crochet/pattern.ts';
 	import { stepOfLine, stepsOf } from '#lib/core/crochet/steps.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
@@ -14,6 +14,7 @@
 	import Categories from '../library/Categories.svelte';
 	import Heart from '../library/Heart.svelte';
 	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+	import Said from '../about/Said.svelte';
 	import PatternPage from '../about/PatternPage.svelte';
 	import { open } from '../about/tabs.ts';
 	import YarnColors from '../colors/YarnColors.svelte';
@@ -169,10 +170,16 @@
 			></textarea>
 			{#if problem}<p class="problem">{problem.text}</p>
 			{:else if worked[part].rows.length}
-				<button class="step" onclick={() => jump(part, at)}>
-					{already(line, rows) || (line.kind === 'note' && wording.is === 'short')
-						? 'Go to this step'
-						: sayIn(wording.is, line, rows, terms)}
+				<button
+					class="step"
+					aria-label={wording.is === 'plain' ? sayLine(line, terms) : undefined}
+					onclick={() => jump(part, at)}
+				>
+					{#if already(line, rows) || (line.kind === 'note' && wording.is === 'short')}
+						Go to this step
+					{:else}
+						<Said {line} {rows} {terms} />
+					{/if}
 				</button>
 			{/if}
 		</li>
@@ -252,11 +259,10 @@
 	li {
 		padding: 0.6rem 0.75rem;
 		border-radius: 0.75rem;
-		border: 2px solid var(--raised);
+		background: var(--raised);
 	}
 	li.bad {
 		background: var(--warn);
-		border-color: var(--warn);
 		color: #2b0f1c;
 	}
 	textarea {
@@ -281,6 +287,8 @@
 	.step {
 		width: 100%;
 		margin-top: 0.4rem;
+		background: var(--ground);
+		color: var(--ink);
 		text-align: start;
 		font-weight: 400;
 	}

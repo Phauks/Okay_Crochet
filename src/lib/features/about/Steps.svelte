@@ -18,8 +18,9 @@
 	import type { Terms } from '#lib/core/crochet/parse.ts';
 	import Parts from '../parts/Parts.svelte';
 	import type { ReadPattern } from '../library/read-pattern.ts';
-	import { sayIn, wording } from '../wording/wording.svelte.ts';
+	import { wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
+	import Said from './Said.svelte';
 	import { long, many, each } from './say.ts';
 	import { open } from './tabs.ts';
 
@@ -66,7 +67,7 @@
 			{#if showLine}
 				{@render showLine({ part: part.at, at: i, line, rows: made })}
 			{:else}
-				<li>{sayIn(wording.is, line, made, terms)}</li>
+				<li><Said {line} rows={made} {terms} /></li>
 			{/if}
 		{/each}
 	</ol>
@@ -117,7 +118,7 @@
 	li {
 		padding: 0.7rem 0.9rem;
 		border-radius: 0.75rem;
-		background: var(--raised);
+		border: 2px solid var(--raised);
 	}
 	.numbered {
 		list-style: decimal inside;

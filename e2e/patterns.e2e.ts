@@ -143,7 +143,9 @@ test('switches between plain English and abbreviations, and remembers', async ({
 		page,
 		'Round 1: 6 single crochet in magic ring (6)\nRound 2: 2 single crochet in each stitch around (12)'
 	);
-	await expect(page.getByText('2 single crochets in each stitch around.')).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: /2 single crochets in each stitch around/ })
+	).toBeVisible();
 	await page.getByRole('button', { name: 'Abbreviations' }).click();
 	await expect(page.getByText('Rnd 2: inc in each st around (12)')).toBeVisible();
 	await page.getByRole('button', { name: 'Create' }).click();
