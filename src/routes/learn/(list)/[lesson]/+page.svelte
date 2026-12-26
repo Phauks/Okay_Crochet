@@ -8,7 +8,7 @@
 </script>
 
 {#if lesson}
-	{#key lesson.id}<LessonScreen {lesson} />{/key}
+	<LessonScreen {lesson} />
 {:else}
 	<NotHere what="That lesson" href="/learn" label="All stitches" />
 {/if}

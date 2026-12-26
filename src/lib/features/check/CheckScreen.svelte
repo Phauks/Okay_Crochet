@@ -14,6 +14,7 @@
 	import Turn from '../finished/Turn.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
+	import TermsNote from '../terms/TermsNote.svelte';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
 
 	let { saved }: { saved: SavedPattern } = $props();
@@ -128,20 +129,6 @@
 	<div class="lines">
 		<header>
 			<WordingSwitch />
-			<div class="terms" role="group" aria-label="Terms">
-				<button
-					aria-pressed={terms === 'US'}
-					onclick={() => library.change(saved.id, changed(saved, { terms: 'US' }))}
-				>
-					US
-				</button>
-				<button
-					aria-pressed={terms === 'UK'}
-					onclick={() => library.change(saved.id, changed(saved, { terms: 'UK' }))}
-				>
-					UK
-				</button>
-			</div>
 		</header>
 		<input
 			class="name"
@@ -170,6 +157,7 @@
 				? "Compare it with the original, then change the designer's words below."
 				: 'You can change any line, or press a step to go straight to it.'}
 		</p>
+		<TermsNote {saved} />
 		{#if saved.link}
 			<p class="lead">
 				From <a href={saved.link} target="_blank" rel="noreferrer">
@@ -299,10 +287,6 @@
 		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 0.5rem;
-	}
-	.terms {
-		display: flex;
-		gap: 0.25rem;
 	}
 	h1 {
 		font-size: clamp(1.9rem, 5vw, 2.7rem);

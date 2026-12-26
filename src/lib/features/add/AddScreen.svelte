@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto, pushState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { COASTER_UK, PEBBLE, TOADSTOOL } from '#lib/core/crochet/samples.ts';
+	import { findTerms } from '#lib/core/crochet/terms.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { library } from '../library/library.svelte.ts';
 	import Camera from './Camera.svelte';
@@ -12,18 +12,14 @@
 	let link = $state(/https?:\/\/\S+/i.exec(shared)?.[0] ?? '');
 	/** A web page is being fetched. */
 	let fetching = $state(false);
-	let terms = $state<'US' | 'UK'>('US');
 	/** How much of the file is read, or -1 when none is being read. */
 	let share = $state(-1);
 	const busy = $derived(share >= 0 || fetching);
 	let failed = $state('');
 
-	async function open(
-		from: Pick<SavedPattern, 'text' | 'terms'> & Partial<SavedPattern>,
-		picture?: Blob
-	) {
+	async function open(from: Pick<SavedPattern, 'text'> & Partial<SavedPattern>, picture?: Blob) {
 		await library.load();
-		const saved = await library.add(from, picture);
+		const saved = await library.add({ terms: findTerms(from.text) ?? 'US', ...from }, picture);
 		await goto(`/pattern/${saved.id}`);
 	}
 
@@ -45,7 +41,7 @@
 		try {
 			const got = await readLink(link);
 			if ('file' in got) await read([got.file], got.link);
-			else await open({ text: got.text, name: got.name, link: got.link, terms });
+			else await open({ text: got.text, name: got.name, link: got.link });
 		} catch (error) {
 			if (!(error instanceof LinkProblem)) console.error(error);
 			failed = error instanceof LinkProblem ? error.message : "I couldn't open that page.";
@@ -60,7 +56,7 @@
 		try {
 			const { readFiles } = await import('./read-file.ts');
 			const { text, picture, sure } = await readFiles(files, (s) => (share = s));
-			if (text.trim()) await open({ text, sure, terms, link }, picture);
+			if (text.trim()) await open({ text, sure, link }, picture);
 			else failed = "I couldn't find any text in that. Try a closer, sharper photo.";
 		} catch (error) {
 			console.error(error);
@@ -70,108 +66,67 @@
 		}
 		share = -1;
 	}
-
-	const samples = [
-		{ name: 'Toadstool', what: 'Two parts, worked in the round', text: TOADSTOOL, terms: 'US' },
-		{
-			name: 'Little Pebble Buddy',
-			what: 'A round body and a flat blanket',
-			text: PEBBLE,
-			terms: 'US'
-		},
-		{ name: 'Coaster', what: 'In UK terms, where "tr" is a US "dc"', text: COASTER_UK, terms: 'UK' }
-	] as const;
 </script>
 
 <svelte:head><title>Add a pattern · Okay Crochet</title></svelte:head>
 
 <main>
-	<h1>What are you making?</h1>
-	<div class="ways">
-		<section>
-			<h2>Add your pattern</h2>
-			<div class="row">
-				<button aria-pressed={terms === 'US'} onclick={() => (terms = 'US')}>US terms</button>
-				<button aria-pressed={terms === 'UK'} onclick={() => (terms = 'UK')}>UK terms</button>
-			</div>
-			<button class="main camera" disabled={busy} onclick={() => pushState('', { camera: true })}>
-				Take photos
-			</button>
-			<!-- Two choices, because asking for PDFs as well as pictures seems to open Android's file
+	<h1>Add a pattern</h1>
+	<section>
+		<button class="main camera" disabled={busy} onclick={() => pushState('', { camera: true })}>
+			Take photos
+		</button>
+		<!-- Two choices, because asking for PDFs as well as pictures seems to open Android's file
 				browser rather than its photo picker, which is where Google Photos is. -->
-			<div class="files">
-				<label class="file" aria-disabled={busy}>
-					{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos'}
-					<input
-						id="photos"
-						type="file"
-						multiple
-						accept="image/*"
-						disabled={busy}
-						onchange={pick}
-					/>
-				</label>
-				<label class="file" aria-disabled={busy}>
-					Choose files
-					<input
-						id="file"
-						type="file"
-						multiple
-						accept="application/pdf,image/*"
-						disabled={busy}
-						onchange={pick}
-					/>
-				</label>
-			</div>
-			<p role="status">
-				{failed || 'Files can be PDFs or pictures. They all stay on this device.'}
-			</p>
-			<h3>Or point to a web page</h3>
-			<form onsubmit={follow}>
+		<div class="files">
+			<label class="file" aria-disabled={busy}>
+				{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos'}
+				<input id="photos" type="file" multiple accept="image/*" disabled={busy} onchange={pick} />
+			</label>
+			<label class="file" aria-disabled={busy}>
+				Choose files
 				<input
-					type="text"
-					inputmode="url"
-					autocapitalize="off"
-					autocomplete="off"
-					spellcheck="false"
-					bind:value={link}
-					aria-label="Web address of the pattern"
-					placeholder="https://"
+					id="file"
+					type="file"
+					multiple
+					accept="application/pdf,image/*"
+					disabled={busy}
+					onchange={pick}
 				/>
-				<button class="main" disabled={busy || !link.trim()}>
-					{fetching ? 'Opening it' : 'Open it'}
-				</button>
-			</form>
-			<h3>Or paste the text</h3>
-			<textarea
-				id="paste"
-				bind:value={pasted}
-				rows="6"
-				aria-label="Pattern text"
-				placeholder="Rnd 1: 6 sc in MR (6)&#10;Rnd 2: inc x 6 (12)"></textarea>
-			<div class="row">
-				<button
-					class="main"
-					disabled={!pasted.trim()}
-					onclick={() => open({ text: pasted, terms })}
-				>
-					Read it
-				</button>
-			</div>
-		</section>
-		<section>
-			<h2>Or try one of these</h2>
-			<ul>
-				{#each samples as s (s.name)}
-					<li>
-						<button onclick={() => open({ name: s.name, text: s.text, terms: s.terms })}>
-							<b>{s.name}</b><span>{s.what}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	</div>
+			</label>
+		</div>
+		<p role="status">
+			{failed || 'Files can be PDFs or pictures. They all stay on this device.'}
+		</p>
+		<h2>Or point to a web page</h2>
+		<form onsubmit={follow}>
+			<input
+				type="text"
+				inputmode="url"
+				autocapitalize="off"
+				autocomplete="off"
+				spellcheck="false"
+				bind:value={link}
+				aria-label="Web address of the pattern"
+				placeholder="https://"
+			/>
+			<button class="main" disabled={busy || !link.trim()}>
+				{fetching ? 'Opening it' : 'Open it'}
+			</button>
+		</form>
+		<h2>Or paste the text</h2>
+		<textarea
+			id="paste"
+			bind:value={pasted}
+			rows="6"
+			aria-label="Pattern text"
+			placeholder="Rnd 1: 6 sc in MR (6)&#10;Rnd 2: inc x 6 (12)"></textarea>
+		<div class="row last">
+			<button class="main" disabled={!pasted.trim()} onclick={() => open({ text: pasted })}>
+				Read it
+			</button>
+		</div>
+	</section>
 </main>
 
 {#if page.state.camera}
@@ -194,22 +149,13 @@
 		font-size: clamp(2.2rem, 7vw, 3.4rem);
 		margin: 0.5rem 0 1.5rem;
 	}
-	h2 {
-		font-size: 1.35rem;
-		margin-bottom: 0.75rem;
-	}
-	.ways {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
-		gap: 1rem;
-		max-width: 72rem;
-	}
 	section {
+		max-width: 40rem;
 		background: var(--ground);
 		border-radius: 1.25rem;
 		padding: 1.25rem;
 	}
-	h3 {
+	h2 {
 		font-size: 1.1rem;
 		margin: 1.25rem 0 0.5rem;
 	}
@@ -275,25 +221,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		margin: 0.75rem 0;
+		margin-bottom: 0.75rem;
+	}
+	.last {
+		margin: 0.75rem 0 0;
 	}
 	p {
 		color: var(--soft);
 		font-size: 0.95rem;
-	}
-	ul {
-		list-style: none;
-		display: grid;
-		gap: 0.5rem;
-	}
-	li button {
-		width: 100%;
-		text-align: start;
-		display: grid;
-		padding: 0.75rem 1rem;
-	}
-	li span {
-		font-weight: 400;
-		color: var(--soft);
 	}
 </style>
