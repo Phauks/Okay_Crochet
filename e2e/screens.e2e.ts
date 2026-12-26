@@ -59,7 +59,9 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 	).toHaveCount(1);
 });
 
-test('Learn is one page: a list, with the chosen how-to beside it', async ({ page }, { project }) => {
+test('Learn is one page: a list, with the chosen how-to beside it', async ({ page }, {
+	project
+}) => {
 	await page.goto('/learn');
 	const list = page.getByLabel('Stitches to learn');
 	const title = page.getByRole('heading', { level: 1 });
