@@ -40,7 +40,10 @@ for (const path of [
 
 test('the tabs lead everywhere, and back to what you were making', async ({ page }) => {
 	await page.goto('/add');
-	await page.getByRole('button', { name: /Toadstool/ }).click();
+	await page
+		.getByLabel('Pattern text')
+		.fill('Cap\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: (1 sc, inc) x 6 (18)');
+	await page.getByRole('button', { name: 'Read it' }).click();
 	await page.getByRole('button', { name: 'Start making' }).click();
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	const nav = page.getByRole('navigation', { name: 'Main' });
@@ -53,6 +56,42 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 	await expect(
 		page.getByRole('region', { name: 'Saved on this device' }).getByRole('link')
 	).toHaveCount(1);
+});
+
+test('Learn is one page: a list, with the chosen how-to beside it', async ({ page }, {
+	project
+}) => {
+	await page.goto('/learn');
+	const list = page.getByLabel('Stitches to learn');
+	const title = page.getByRole('heading', { level: 1 });
+	const laptop = project.name === 'laptop';
+	await expect(title).toHaveText(laptop ? 'Chain' : 'Learn stitches');
+	await list.getByRole('link', { name: /^Lemon peel/ }).click();
+	await expect(title).toHaveText('Lemon peel');
+	if (laptop) {
+		const row = list.getByRole('link', { name: /^Ball/ });
+		await row.click();
+		await expect(title).toHaveText('Ball');
+		await expect(row).toBeInViewport();
+		await expect(row).toHaveAttribute('aria-current', 'page');
+		await page.goBack();
+	} else {
+		await expect(list).toHaveCount(0);
+		await page.getByRole('link', { name: /^Next: Open mesh/ }).click();
+		await expect(title).toHaveText('Open mesh');
+		await page.getByRole('link', { name: /^Back: Lemon peel/ }).click();
+	}
+	await expect(title).toHaveText('Lemon peel');
+	await expect(page.locator('canvas')).toBeInViewport({ ratio: 1 });
+});
+
+test('Add only brings patterns in', async ({ page }) => {
+	await page.goto('/add');
+	await expect(page.getByRole('main').getByRole('heading')).toHaveText([
+		'Add a pattern',
+		'Or point to a web page',
+		'Or paste the text'
+	]);
 });
 
 test('offers to install, and takes a link shared to the app', async ({ page }) => {
@@ -97,7 +136,10 @@ test.describe('offline', () => {
 		});
 		await context.setOffline(true);
 		await page.goto('/add');
-		await page.getByRole('button', { name: /Toadstool/ }).click();
+		await page
+			.getByLabel('Pattern text')
+			.fill('Cap\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: (1 sc, inc) x 6 (18)');
+		await page.getByRole('button', { name: 'Read it' }).click();
 		await page.getByRole('button', { name: 'Start making' }).click();
 		await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 	});
