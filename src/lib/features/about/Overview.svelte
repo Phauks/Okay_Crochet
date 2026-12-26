@@ -1,17 +1,19 @@
 <script lang="ts">
+	import { difficultyOf, sayTime, timeFor } from '#lib/core/crochet/effort.ts';
 	import type { Facts } from '#lib/core/crochet/facts.ts';
-	import type { Sizes } from '#lib/core/crochet/sizes.ts';
 	import type { Entry } from '#lib/core/library/entry.ts';
+	import type { ReadPattern } from '../library/read-pattern.ts';
+	import Effort from './Effort.svelte';
+	import { pace } from './pace.svelte.ts';
 	import { each, many } from './say.ts';
 	import { open } from './tabs.ts';
 
-	let {
-		facts,
-		entry,
-		finishing,
-		sizes
-	}: { facts: Facts; entry?: Entry; finishing: number; sizes?: Sizes } = $props();
+	let { facts, read, entry }: { facts: Facts; read: ReadPattern; entry?: Entry } = $props();
 
+	const finishing = $derived(read.pattern.finishing.length);
+	const difficulty = $derived(difficultyOf(read.pattern, read.worked));
+	const time = $derived(timeFor(read.pattern, read.worked, pace.rate));
+	const { sizes } = $derived(read.pattern);
 	const size = $derived(
 		sizes?.chosen
 			? [sizes.names[sizes.on], sizes.fits.at(sizes.on)].filter(Boolean).join(', ')
@@ -22,7 +24,8 @@
 	const flat = $derived(facts.parts.some((p) => p.rows));
 	const quick = $derived(
 		[
-			['Level', entry?.level],
+			['Difficulty', difficulty.level],
+			['Time', `About ${sayTime(time.minutes)}`],
 			['Size', size],
 			['Pieces to make', facts.pieces],
 			['Stitches in all', facts.stitches.toLocaleString('en-US')],
@@ -49,6 +52,7 @@
 		</div>
 	{/each}
 </dl>
+{#if facts.stitches}<Effort {difficulty} {time} />{/if}
 <h2>What you'll make, in order</h2>
 <ol>
 	{#each facts.parts as part, i (part.at)}

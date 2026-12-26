@@ -28,10 +28,19 @@
 @media (min-width: 60rem) {
 	:root {
 		--bar: 0rem;
-		--side: calc(12rem + env(safe-area-inset-left, 0px));
+		--side: calc(13rem + env(safe-area-inset-left, 0px));
+	}
+	/* The sidebar folded down to its icons. */
+	:root[data-narrow] {
+		--side: calc(4.5rem + env(safe-area-inset-left, 0px));
 	}
 }
+/* Scrollbars in the app's own colors, everywhere something scrolls. */
+:root {
+	scrollbar-color: var(--soft) transparent;
+}
 * {
+	scrollbar-width: thin;
 	box-sizing: border-box;
 	min-width: 0;
 }

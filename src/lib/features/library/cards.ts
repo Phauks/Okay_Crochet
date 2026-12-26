@@ -1,5 +1,6 @@
 /** What the patterns screen shows and searches: saved patterns, and the app's own list. */
 import { CATALOGUE, entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+import { difficultyOf } from '#lib/core/crochet/effort.ts';
 import { LESSONS } from '#lib/core/crochet/lessons.ts';
 import { lessonsFor } from '#lib/core/crochet/stitches-in.ts';
 import type { Entry } from '#lib/core/library/entry.ts';
@@ -21,11 +22,18 @@ export interface Card extends Findable {
 export const lessonsOf = (text: string, terms: SavedPattern['terms']) =>
 	lessonsFor(text, terms).flatMap((id) => LESSONS.find((l) => l.id === id) ?? []);
 
-const stitchWords = (text: string, terms: SavedPattern['terms']) =>
-	lessonsOf(text, terms).map((l) => `${l.name} ${l.short?.us ?? ''}`);
+/** Its stitches and its difficulty, for searching by. */
+const madeWords = (words: Pick<SavedPattern, 'text' | 'terms'>) => {
+	const { pattern, worked } = readPattern(words);
+	const { level } = difficultyOf(pattern, worked);
+	return [
+		...lessonsOf(words.text, words.terms).map((l) => `${l.name} ${l.short?.us ?? ''}`),
+		level,
+		level === 'Basic' ? 'beginner' : ''
+	].join(' ');
+};
 
-const aboutEntry = (e: Entry) =>
-	[e.what, e.words, e.level, ...(e.needs ?? []), ...stitchWords(e.text, e.terms)].join(' ');
+const aboutEntry = (e: Entry) => [e.what, e.words, ...(e.needs ?? []), madeWords(e)].join(' ');
 
 let offered: Card[] | undefined;
 /** The app's own list, worked out the first time it's asked for. */
@@ -60,10 +68,7 @@ export function savedCard(saved: SavedPattern): Card {
 	const { made, of } = progress(saved, readPattern(saved));
 	return {
 		...base,
-		about: [
-			entry ? aboutEntry(entry) : stitchWords(saved.text, saved.terms).join(' '),
-			saved.text
-		].join(' '),
+		about: [entry ? aboutEntry(entry) : madeWords(saved), saved.text].join(' '),
 		href: made > 0 && made < of ? `/pattern/${saved.id}/make` : `/pattern/${saved.id}`,
 		note: where(made, of),
 		share: of ? made / of : 0
