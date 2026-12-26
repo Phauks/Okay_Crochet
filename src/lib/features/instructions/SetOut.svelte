@@ -22,7 +22,8 @@
 				</span>
 				<span>
 					{@render say(todo.words)}
-					{#if todo.hint}<small>{todo.hint}</small>{/if}
+					{#if todo.means}<small>{todo.means}</small>{/if}
+					{#if todo.aside}<small>{todo.aside}</small>{/if}
 				</span>
 			</li>
 		{/each}
