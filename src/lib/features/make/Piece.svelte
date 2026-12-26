@@ -173,58 +173,72 @@
 	$effect(() => {
 		controls.minDistance = thread ? Math.min(NEAR, nearest) : nearest;
 	});
+	const lastHold = new Vector3();
+	const lastTurn = new Quaternion();
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	useTask((dt) => {
-		const s = stitches[Math.min(made, stitches.length - 1)];
-		const top = new Vector3(...s.top);
-		const out = new Vector3(...s.out);
-		const ease = still ? 1 : 1 - Math.exp(-dt * 9);
-		const from = strand.ends[Math.max(0, made - 1)];
-		if (grown < 1) grown = still ? 1 : Math.min(1, grown + dt * 3.5);
-		yarn.upTo(from + (strand.ends[made] - from) * (made ? grown : 1));
-		hook.visible = made < stitches.length;
-		if (hook.visible) {
-			// In through the stitch below and out again with the yarn.
-			const { at, turn } = holds[made];
-			hold.copy(at);
-			if (made && grown < 1)
-				hold.lerp(foot.set(...stitches[made - 1].foot), Math.sin(Math.PI * grown) * 0.8);
-			hook.position.lerp(hold, still ? 1 : 1 - Math.exp(-dt * 16));
-			hook.quaternion.slerp(turn, ease);
-		}
-		if (follow) {
-			// Round the piece with the hook, then back to look at the whole of it once it's done.
-			if (made >= stitches.length) want.set(0.35, round ? 0.55 : 0.2, 0.8);
-			else {
-				want.copy(out).multiplyScalar(0.8);
-				want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
+	useTask(
+		(dt) => {
+			const s = stitches[Math.min(made, stitches.length - 1)];
+			const top = new Vector3(...s.top);
+			const out = new Vector3(...s.out);
+			const ease = still ? 1 : 1 - Math.exp(-dt * 9);
+			const from = strand.ends[Math.max(0, made - 1)];
+			// Only drawn again when something moved, which is easy on a slow device and on the battery.
+			let moved = grown < 1;
+			if (grown < 1) grown = still ? 1 : Math.min(1, grown + dt * 3.5);
+			yarn.upTo(from + (strand.ends[made] - from) * (made ? grown : 1));
+			hook.visible = made < stitches.length;
+			if (hook.visible) {
+				// In through the stitch below and out again with the yarn.
+				const { at, turn } = holds[made];
+				hold.copy(at);
+				if (made && grown < 1)
+					hold.lerp(foot.set(...stitches[made - 1].foot), Math.sin(Math.PI * grown) * 0.8);
+				hook.position.lerp(hold, still ? 1 : 1 - Math.exp(-dt * 16));
+				hook.quaternion.slerp(turn, ease);
+				if (hook.position.distanceTo(lastHold) > 1e-3 || hook.quaternion.angleTo(lastTurn) > 1e-3) {
+					lastHold.copy(hook.position);
+					lastTurn.copy(hook.quaternion);
+					moved = true;
+				}
 			}
-			// Close in on the stitch being made, or back to all of it.
-			const close = thread && made < stitches.length;
-			const distance = farNow();
-			want.setLength(distance);
-			const whole = !close && (!long || made >= stitches.length);
-			if (whole) centre.set(0, 0, 0);
-			else if (round && !close) centre.set(0, top.y, 0);
-			else centre.copy(top);
-			controls.target.lerp(centre, ease);
-			if (long || close) want.setLength(whole ? far : close ? NEAR : 30).add(controls.target);
-			// Round pieces are circled, not cut through, and any zoom eases back out.
-			const away = camera.position.length();
-			const turn = still ? 1 : 1 - Math.exp(-dt * 1.6);
-			camera.position.lerp(want, turn);
-			if (!long && !close) camera.position.setLength(away + (distance - away) * turn);
-		}
-		lamp.position.copy(camera.position);
-		controls.update();
-		const { width, height } = size.current;
-		if (height && (camera.aspect !== width / height || lowered !== lower)) {
-			camera.aspect = width / height;
-			lowered = lower;
-			camera.setViewOffset(width, height, 0, -height * lower, width, height);
-			camera.updateProjectionMatrix();
-		}
-	});
+			if (follow) {
+				// Round the piece with the hook, then back to look at the whole of it once it's done.
+				if (made >= stitches.length) want.set(0.35, round ? 0.55 : 0.2, 0.8);
+				else {
+					want.copy(out).multiplyScalar(0.8);
+					want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
+				}
+				// Close in on the stitch being made, or back to all of it.
+				const close = thread && made < stitches.length;
+				const distance = farNow();
+				want.setLength(distance);
+				const whole = !close && (!long || made >= stitches.length);
+				if (whole) centre.set(0, 0, 0);
+				else if (round && !close) centre.set(0, top.y, 0);
+				else centre.copy(top);
+				controls.target.lerp(centre, ease);
+				if (long || close) want.setLength(whole ? far : close ? NEAR : 30).add(controls.target);
+				// Round pieces are circled, not cut through, and any zoom eases back out.
+				const away = camera.position.length();
+				const turn = still ? 1 : 1 - Math.exp(-dt * 1.6);
+				camera.position.lerp(want, turn);
+				if (!long && !close) camera.position.setLength(away + (distance - away) * turn);
+			}
+			lamp.position.copy(camera.position);
+			if (controls.update()) moved = true;
+			const { width, height } = size.current;
+			if (height && (camera.aspect !== width / height || lowered !== lower)) {
+				camera.aspect = width / height;
+				lowered = lower;
+				camera.setViewOffset(width, height, 0, -height * lower, width, height);
+				camera.updateProjectionMatrix();
+				moved = true;
+			}
+			if (moved) invalidate();
+		},
+		{ autoInvalidate: false }
+	);
 </script>
 
 <T is={camera} makeDefault manual />

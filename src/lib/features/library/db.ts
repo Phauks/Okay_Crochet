@@ -34,6 +34,8 @@ export async function run<T>(
 ): Promise<T> {
 	const tx = (await open()).transaction(store, mode);
 	const request = act(tx.objectStore(store));
+	// Nothing more is coming, so it's stored even if the app is closed or reloaded this instant.
+	tx.commit?.();
 	return new Promise((resolve, reject) => {
 		tx.oncomplete = () => resolve(request.result);
 		tx.onerror = tx.onabort = () => reject(tx.error);

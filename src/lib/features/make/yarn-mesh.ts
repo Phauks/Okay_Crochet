@@ -16,6 +16,8 @@ import { THICK, type Strand } from '#lib/core/crochet/strand.ts';
 export const WARMTH = ['#2a1a8a', '#8a1fa8', '#d9365f', '#f98a2b', '#ffe45c'] as const;
 /** Colors in each line of the table that holds one for every stitch. */
 const ACROSS = 1024;
+/** The furthest apart two rings can be, in stitch widths, so yarn still grows smoothly. */
+const LONGEST = 0.5;
 
 export interface YarnMesh {
 	mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -28,6 +30,69 @@ export interface YarnMesh {
 	dispose: () => void;
 }
 
+/**
+ * Leaves out rings where the yarn runs nearly straight, which can't be told apart on screen and
+ * are most of what a phone has to draw. `bend` is how far it can turn, in radians, between two.
+ * The lists are shortened where they are. Returns how many rings are left.
+ */
+function straighter(
+	line: number[],
+	info: number[],
+	starts: Set<number>,
+	ringOf: Uint32Array,
+	ends: readonly number[],
+	bend: number
+): number {
+	const all = info.length / 2;
+	const kept = new Uint32Array(all);
+	const way = (r: number, to: Vector3) =>
+		to
+			.set(
+				line[3 * r + 3] - line[3 * r],
+				line[3 * r + 4] - line[3 * r + 1],
+				line[3 * r + 5] - line[3 * r + 2]
+			)
+			.normalize();
+	const from = new Vector3();
+	const now = new Vector3();
+	const least = Math.cos(bend);
+	const begins = new Set<number>();
+	/** Where the yarn stops after each stitch, so it still reaches the hook. */
+	const stops = new Set(ends.map((i) => ringOf[Math.min(i, ringOf.length - 1)]));
+	let count = 0;
+	/** How far along the yarn the last ring kept is. */
+	let since = 0;
+	for (let r = 0; r < all; r++) {
+		const first = starts.has(r);
+		const last = r === all - 1 || starts.has(r + 1);
+		if (!last) way(r, now);
+		// Looks one ahead, so a bend gets its ring before it rather than after.
+		const keep =
+			first ||
+			last ||
+			stops.has(r) ||
+			// Both sides of a change of stitch, so a change of color stays where it was.
+			info[2 * r + 1] !== info[2 * r - 1] ||
+			info[2 * r + 1] !== info[2 * r + 3] ||
+			info[2 * r + 2] - since > LONGEST ||
+			from.dot(now) < least;
+		if (keep) {
+			if (first) begins.add(count);
+			// Shifted down over the ones left out, which have been read by now.
+			for (let k = 0; k < 3; k++) line[3 * count + k] = line[3 * r + k];
+			info[2 * count] = since = info[2 * r];
+			info[2 * count + 1] = info[2 * r + 1];
+			from.copy(now);
+			count++;
+		}
+		kept[r] = count - 1;
+	}
+	for (let i = 0; i < ringOf.length; i++) ringOf[i] = kept[Math.min(ringOf[i], all - 1)];
+	starts.clear();
+	for (const r of begins) starts.add(r);
+	return count;
+}
+
 /** `fine` is how smooth the tube is: 2 up close, 1 for a big piece, 0 for a whole toy. */
 export function yarnMesh(
 	strand: Strand,
@@ -36,7 +101,7 @@ export function yarnMesh(
 	place?: Matrix4
 ): YarnMesh {
 	const { points, stitch, along, breaks, ends } = strand;
-	const sides = [5, 7, 9][fine];
+	const sides = [5, 7, 8][fine];
 	const cuts = new Set(breaks);
 	const line: number[] = [];
 	const info: number[] = [];
@@ -70,7 +135,7 @@ export function yarnMesh(
 		}
 	}
 
-	const rings = info.length / 2;
+	const rings = straighter(line, info, starts, ringOf, ends, [0.6, 0.45, 0.35][fine]);
 	const round = sides + 1;
 	const position = new Float32Array(rings * round * 3);
 	const normal = new Int8Array(rings * round * 4);
