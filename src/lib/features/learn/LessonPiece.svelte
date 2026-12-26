@@ -4,7 +4,6 @@
 	import type { Lesson } from '#lib/core/crochet/lessons.ts';
 	import { oneStitch } from '#lib/core/crochet/one-stitch.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
-	import { PLAIN_YARN } from '#lib/core/crochet/yarn.ts';
 	import { readPattern } from '../library/read-pattern.ts';
 	import Piece from '../make/Piece.svelte';
 	import OneStitch from './OneStitch.svelte';
@@ -94,14 +93,7 @@
 			{#if close && one}
 				<OneStitch stitch={one} {at} {follow} takeOver={() => (follow = false)} />
 			{:else}
-				<Piece
-					{shape}
-					{made}
-					{follow}
-					marks={false}
-					yarn={PLAIN_YARN}
-					takeOver={() => (follow = false)}
-				/>
+				<Piece {shape} {made} {follow} marks={false} takeOver={() => (follow = false)} />
 			{/if}
 		</Canvas>
 		<button class="reset" onclick={() => (follow = true)} disabled={follow}>Reset the view</button>
