@@ -185,6 +185,7 @@ test('turns a pattern you have saved, and draws it again when its words change',
 }) => {
 	await page.goto('/library/ladybug');
 	await page.getByRole('button', { name: 'Create' }).click();
+	await expect(page).toHaveURL(/make/);
 	await page.getByRole('link', { name: /^Back to / }).click();
 	await expect(page.getByLabel('Pattern name')).toHaveValue('Ladybug');
 	await expect(page.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();

@@ -176,24 +176,31 @@
 	controls.addEventListener('start', () => takeOver());
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 	let placed = false;
-	useTask((dt) => {
-		const { width, height: h } = size.current;
-		if (h && camera.aspect !== width / h) {
-			camera.aspect = width / h;
-			camera.updateProjectionMatrix();
-		}
-		if (follow) {
-			// Far enough back to fit the stitch whichever way round the space is.
-			const tall = Math.max(on === 'ring' ? 5.6 : height + 2.5, 2.9, 3.4 / camera.aspect);
-			const want = v(0.12, 0.42, 1)
-				.setLength(tall / 2 / Math.tan((camera.fov * Math.PI) / 360))
-				.add(middle);
-			camera.position.lerp(want, still || !placed ? 1 : 1 - Math.exp(-dt * 4));
-			placed = true;
-		}
-		lamp.position.copy(camera.position);
-		controls.update();
-	});
+	// Only drawn again when something moved, which is easy on a slow device and on the battery.
+	useTask(
+		(dt) => {
+			let moved = false;
+			const { width, height: h } = size.current;
+			if (h && camera.aspect !== width / h) {
+				camera.aspect = width / h;
+				camera.updateProjectionMatrix();
+				moved = true;
+			}
+			if (follow) {
+				// Far enough back to fit the stitch whichever way round the space is.
+				const tall = Math.max(on === 'ring' ? 5.6 : height + 2.5, 2.9, 3.4 / camera.aspect);
+				const want = v(0.12, 0.42, 1)
+					.setLength(tall / 2 / Math.tan((camera.fov * Math.PI) / 360))
+					.add(middle);
+				camera.position.lerp(want, still || !placed ? 1 : 1 - Math.exp(-dt * 4));
+				placed = true;
+			}
+			lamp.position.copy(camera.position);
+			if (controls.update()) moved = true;
+			if (moved) invalidate();
+		},
+		{ autoInvalidate: false }
+	);
 
 	$effect(() => () => {
 		controls.dispose();

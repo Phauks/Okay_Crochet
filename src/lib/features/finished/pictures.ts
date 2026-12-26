@@ -6,7 +6,7 @@ import type { Words } from './draw.ts';
 import { library } from '../library/library.svelte.ts';
 
 /** Goes up when the drawing changes, so older pictures are drawn again. */
-const DRAWING = 1;
+const DRAWING = 2;
 let last: Promise<unknown> = Promise.resolve();
 
 /** How the app's own pattern goes together. Where its parts sit is worked out for its first size only. */
