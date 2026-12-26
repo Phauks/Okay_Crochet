@@ -186,6 +186,7 @@ test('a how-to shows one stitch being made first, a step at a time', async ({ pa
 });
 
 test('one stitch plays through by itself, once', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await page.goto('/learn/slip-stitch');
 	await expect(page.getByText('Step 3 of 3')).toBeVisible({ timeout: 20_000 });
 	const again = page.getByRole('button', { name: 'Watch it again' });
