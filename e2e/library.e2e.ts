@@ -161,3 +161,64 @@ test('says so when the photos cannot be reached', async ({ page }) => {
 	await expect(page.getByText("I couldn't get the photos.")).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Show crochet photos' })).toBeEnabled();
 });
+
+const piece = (page: Page) => page.getByRole('application', { name: /in 3D/ });
+/** What's on the canvas, once it has settled. */
+const look = async (page: Page) => (await piece(page).screenshot()).toString('base64');
+
+test('turns the finished piece in 3D, and puts it back', async ({ page }) => {
+	const wrong: string[] = [];
+	page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()));
+	page.on('pageerror', (e) => wrong.push(e.message));
+	await page.goto('/library/bear');
+	const reset = page.getByRole('button', { name: 'Reset the view' });
+	await expect(piece(page)).toBeVisible({ timeout: 20_000 });
+	await expect(reset).toBeDisabled();
+	const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+	const first = await look(page);
+
+	const box = (await piece(page).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.6, { steps: 4 });
+	await page.mouse.up();
+	await expect(reset).toBeEnabled();
+	expect(await look(page)).not.toBe(first);
+	expect(await page.getByRole('heading', { level: 1 }).boundingBox()).toEqual(title);
+	await reset.click();
+	await expect(reset).toBeDisabled();
+	expect(await look(page)).toBe(first);
+
+	await piece(page).focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(reset).toBeEnabled();
+	await page.keyboard.press('ArrowRight');
+	await expect(reset).toBeDisabled();
+	expect(wrong).toEqual([]);
+});
+
+test('keeps the still picture where the device cannot draw in 3D', async ({ page }) => {
+	await page.addInitScript(() => {
+		HTMLCanvasElement.prototype.getContext = () => null;
+	});
+	await page.goto('/library/bear');
+	await expect(page.getByAltText('Sitting bear, finished')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByAltText('Sitting bear, finished')).toBeVisible();
+	await expect(piece(page)).toHaveCount(0);
+});
+
+test('turns a pattern you have saved, and draws it again when its words change', async ({
+	page
+}) => {
+	await page.goto('/library/link-xo-blanket');
+	await expect(page.getByText(/^Photo at/)).toBeVisible();
+	await expect(piece(page)).toHaveCount(0);
+	await page.goto('/library/ladybug');
+	await page.getByRole('button', { name: 'Make this' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every stitch count adds up');
+	await expect(piece(page)).toBeVisible({ timeout: 20_000 });
+	const first = await look(page);
+	await page.getByRole('button', { name: 'UK' }).click();
+	await expect.poll(() => look(page), { timeout: 20_000 }).not.toBe(first);
+});

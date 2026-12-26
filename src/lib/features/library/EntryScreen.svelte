@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { Entry } from '#lib/core/library/entry.ts';
-	import Finished from '../finished/Finished.svelte';
+	import Turn from '../finished/Turn.svelte';
 	import Categories from './Categories.svelte';
 	import { lessonsOf } from './cards.ts';
 	import Heart from './Heart.svelte';
@@ -32,7 +32,7 @@
 
 <main>
 	<a class="button back" href="/">All patterns</a>
-	<div class="picture"><Finished {entry} /></div>
+	<div class="picture"><Turn {entry} /></div>
 	<div class="words">
 		<h1>{entry.name}</h1>
 		<p class="what">{entry.what}</p>
