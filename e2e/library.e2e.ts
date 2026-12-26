@@ -202,7 +202,16 @@ test('shows everything about a pattern before you make it', async ({ page }) => 
 	await page.goto('/library/bear');
 	const about = page.getByRole('tabpanel');
 	const tab = (name: string) => page.getByRole('tab', { name });
-	await expect(about.getByText('1,464')).toBeVisible();
+	await expect(about.getByText('1,464', { exact: true })).toBeVisible();
+	await expect(about.getByRole('heading', { name: 'Difficulty: Intermediate' })).toBeVisible();
+	await expect(about.getByRole('row', { name: /^Joining 9 pieces/ })).toContainText('3');
+	await expect(about.getByRole('row', { name: /^Total/ })).toContainText('6 points');
+	const time = about.getByRole('heading', { name: /^Time:/ });
+	await expect(time).toHaveText('Time: about 3½ hours');
+	await about.getByLabel('Your pace').selectOption({ label: 'Fast, 40 stitches a minute' });
+	await expect(time).toHaveText('Time: about 2 hours');
+	await page.reload();
+	await expect(time).toHaveText('Time: about 2 hours');
 	await tab('Materials').click();
 	await expect(about.getByText('3.5 mm hook')).toBeVisible();
 	await expect(about.getByText('Cream (B)')).toBeVisible();

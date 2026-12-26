@@ -3,7 +3,6 @@ import type { SavedPattern } from './saved.ts';
 
 export const GROUPS = ['Toys', 'To wear', 'Home', 'Food and plants', 'Holidays', 'Baby'] as const;
 export type Group = (typeof GROUPS)[number];
-export type Level = 'Beginner' | 'Easy' | 'Medium';
 
 export interface Entry {
 	id: string;
@@ -11,7 +10,6 @@ export interface Entry {
 	/** What it is, in one sentence. */
 	what: string;
 	groups: Group[];
-	level?: Level;
 	/** Other words people might look for it by. */
 	words?: string;
 	size?: string;
