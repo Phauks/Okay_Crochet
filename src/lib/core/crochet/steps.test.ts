@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePattern } from './parse.ts';
 import { PEBBLE, TOADSTOOL } from './samples.ts';
-import { stepAt, stepOfLine, stepsOf } from './steps.ts';
+import { howFar, stepAt, stepOfLine, stepsOf } from './steps.ts';
 import { workPart } from './work.ts';
 
 const read = (text: string, p = 0) => {
@@ -38,6 +38,15 @@ describe('steps', () => {
 		);
 		const held = steps.flatMap((s) => [...s.notes, s.line, ...s.after]);
 		expect(held).toEqual(part.lines.map((_, i) => i));
+	});
+	it('says how far along a part is', () => {
+		const { steps } = read(TOADSTOOL);
+		const total = steps.at(-1)!.start + steps.at(-1)!.count;
+		expect(howFar(steps, 0)).toEqual({ status: 'Not started', full: 0 });
+		expect(howFar(steps, 6).status).toBe('Round 2 of 14');
+		expect(howFar(steps, 6).full).toBeCloseTo(6 / total);
+		expect(howFar(steps, total)).toEqual({ status: 'Done', full: 1 });
+		expect(howFar([], 0).status).toBe('Nothing to make');
 	});
 	it('finds the step for a stitch and for a line', () => {
 		const { steps } = read(TOADSTOOL);

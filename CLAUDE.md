@@ -14,3 +14,4 @@
 - Change a pattern's words only through `changed` in `library/read-pattern.ts`, which keeps your place in every part. What `short.ts` writes, `parse.ts` must read back as the same thing.
 - Someone's own yarn colors live in `colors` on the saved pattern (`core/library/colors.ts`), never in its words, and are shown beside what the pattern says (Trevor, 2026-12-26: any color, even against the instructions).
 - The library (`core/crochet/catalogue`) holds only patterns written for this app, with `source` saying so. Anyone else's is a link with plain facts, never its words or photos. After changing one, run `npm run pictures` and look at the result.
+- Moving between parts is `features/parts/Parts.svelte`, and how to make a stitch is `features/learn/StitchButtons.svelte`, which opens over the screen you're on. Use them wherever parts or stitches are named; never send someone away from what they're making to look up a stitch (Trevor, 2026-12-26).
