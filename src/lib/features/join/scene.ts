@@ -115,7 +115,8 @@ export function joinScene(
 	});
 	const mine = () => (aim = undefined);
 	controls.addEventListener('start', mine);
-	controls.addEventListener('change', draw);
+	// Everything that changes in one go is drawn once, on the next frame.
+	controls.addEventListener('change', start);
 	size.observe(canvas);
 
 	return {
@@ -169,12 +170,11 @@ export function joinScene(
 				controls.target.copy(aim.middle);
 				controls.update();
 			}
-			draw();
 			start();
 		},
 		paint(colors) {
 			built?.paint(colors);
-			draw();
+			start();
 		},
 		stop() {
 			cancelAnimationFrame(going);
