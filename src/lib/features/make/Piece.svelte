@@ -14,6 +14,7 @@
 	import type { Shape } from '#lib/core/crochet/shape.ts';
 	import { PLAIN_YARN } from '#lib/core/crochet/yarn.ts';
 	import { frameOf, strandOf } from '#lib/core/crochet/strand.ts';
+	import { fluffIn } from './fluff.ts';
 	import { hookShape } from './hook.ts';
 	import { yarnMesh } from './yarn-mesh.ts';
 
@@ -25,6 +26,8 @@
 		thread = false,
 		colors,
 		lower = 0,
+		stuffedAt,
+		peek = false,
 		takeOver
 	}: {
 		shape: Shape;
@@ -37,6 +40,10 @@
 		thread?: boolean;
 		/** How far down to draw it, as a share of the height, to clear buttons along the top. */
 		lower?: number;
+		/** Stuffing goes in once this many stitches are made. */
+		stuffedAt?: number;
+		/** Looks in through the opening. */
+		peek?: boolean;
 		takeOver: () => void;
 	} = $props();
 
@@ -64,6 +71,9 @@
 	// svelte-ignore state_referenced_locally
 	const strand = strandOf(shape);
 	const yarn = yarnMesh(strand, stitches.length, stitches.length > 400 ? 1 : 2);
+
+	// svelte-ignore state_referenced_locally
+	const fluff = stuffedAt === undefined ? undefined : fluffIn(shape);
 
 	// The hook, held in the loop that's still open.
 	const hook = new Object3D();
@@ -107,6 +117,7 @@
 		controls.dispose();
 		yarn.dispose();
 		steel.dispose();
+		fluff?.dispose();
 	});
 
 	$effect(() => {
@@ -136,6 +147,15 @@
 		yarn.warm(thread);
 		if (made !== last) grown = made > last ? 0 : 1;
 		last = made;
+		invalidate();
+	});
+
+	$effect(() => {
+		if (!fluff) return;
+		// Up to the last whole round, and just short of the edge while there's still an opening.
+		const row = made >= stitches.length ? Infinity : stitches[made].row - 1;
+		fluff.upTo(made >= (stuffedAt ?? Infinity) ? row : -1);
+		void peek;
 		invalidate();
 	});
 
@@ -187,7 +207,7 @@
 			let moved = grown < 1;
 			if (grown < 1) grown = still ? 1 : Math.min(1, grown + dt * 3.5);
 			yarn.upTo(from + (strand.ends[made] - from) * (made ? grown : 1));
-			hook.visible = made < stitches.length;
+			hook.visible = made < stitches.length && !peek;
 			if (hook.visible) {
 				// In through the stitch below and out again with the yarn.
 				const { at, turn } = holds[made];
@@ -203,17 +223,18 @@
 				}
 			}
 			if (follow) {
+				if (peek) want.set(0.3, -0.8, 0.6);
 				// Round the piece with the hook, then back to look at the whole of it once it's done.
-				if (made >= stitches.length) want.set(0.35, round ? 0.55 : 0.2, 0.8);
+				else if (made >= stitches.length) want.set(0.35, round ? 0.55 : 0.2, 0.8);
 				else {
 					want.copy(out).multiplyScalar(0.8);
 					want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
 				}
 				// Close in on the stitch being made, or back to all of it.
-				const close = thread && made < stitches.length;
+				const close = thread && !peek && made < stitches.length;
 				const distance = farNow();
 				want.setLength(distance);
-				const whole = !close && (!long || made >= stitches.length);
+				const whole = !close && (peek || !long || made >= stitches.length);
 				if (whole) centre.set(0, 0, 0);
 				else if (round && !close) centre.set(0, top.y, 0);
 				else centre.copy(top);
@@ -246,6 +267,7 @@
 <T.DirectionalLight position={[6, 14, 9]} intensity={1.8} />
 <T is={lamp} />
 <T is={yarn.mesh} />
+{#if fluff}<T is={fluff.mesh} />{/if}
 <T is={hook}>
 	<T.Mesh geometry={steel}>
 		<T.MeshStandardMaterial color="#5b76e8" roughness={0.28} metalness={0.35} />

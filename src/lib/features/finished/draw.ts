@@ -3,6 +3,7 @@ import {
 	Color,
 	DirectionalLight,
 	Euler,
+	Group,
 	HemisphereLight,
 	InstancedMesh,
 	Matrix4,
@@ -21,6 +22,7 @@ import { strandOf } from '#lib/core/crochet/strand.ts';
 import type { SavedPattern } from '#lib/core/library/saved.ts';
 import { printedYarns, rowColors } from '../colors/my-colors.ts';
 import { readPattern } from '../library/read-pattern.ts';
+import { fluffIn, type Fluff } from '../make/fluff.ts';
 import { yarnMesh } from '../make/yarn-mesh.ts';
 
 /** More than this takes a phone too long, so only the first parts are drawn. */
@@ -39,8 +41,24 @@ export interface Built {
 	lamp: DirectionalLight;
 	/** Draws the yarn in other colors, without building it again. */
 	paint: (colors: Words['colors']) => void;
+	/** Each part, where it goes, by its place in the pattern. Undefined for any that aren't drawn. */
+	pieces: (Drawn | undefined)[];
+	/** The eyes and buttons, in the order the plan has them. */
+	beads: Mesh[];
 	dispose: () => void;
 }
+export interface Drawn {
+	group: Group;
+	/** Every stitch, where it ends up. */
+	points: Vector3[];
+	/** Colors its last round, where it's sewn on, or puts it back. */
+	mark: (on: boolean) => void;
+	/** Fills it, when it's one that holds stuffing. */
+	stuff: (on: boolean) => void;
+}
+/** The edge being sewn, in a color the yarn isn't. */
+const EDGE = '#1f3fd6';
+const EDGE_ON_BLUE = '#ffd23e';
 
 /** The finished piece as a picture, or undefined when there's nothing to draw. */
 export async function drawFinished(
@@ -84,6 +102,8 @@ export function buildFinished(
 	/** Which way is away from the fabric at each of those points. */
 	const outs: Vector3[] = [];
 	const extras: { dispose: () => void }[] = [blob, material];
+	const pieces: Built['pieces'] = worked.map(() => undefined);
+	const hung: Mesh[] = [];
 	let drawn = 0;
 	const big = worked.reduce((n, w) => n + w.rows.reduce((k, r) => k + r.made.length, 0), 0) > 1200;
 	/** Without a plan for sewing them, parts stand side by side. */
@@ -110,6 +130,7 @@ export function buildFinished(
 		// A darker layer just inside, so there's yarn to see between the stitches rather than daylight.
 		const lining = new InstancedMesh(blob, material, count);
 		lining.frustumCulled = false;
+		const mine: Vector3[] = [];
 		shape.stitches.forEach((s, k) => {
 			const out = new Vector3(...s.out);
 			const middle = new Vector3(...s.top).add(new Vector3(...s.foot)).multiplyScalar(0.5);
@@ -127,20 +148,52 @@ export function buildFinished(
 					)
 				)
 			);
-			points.push(new Vector3(...s.top).applyMatrix4(place));
+			mine.push(new Vector3(...s.top).applyMatrix4(place));
 			outs.push(new Vector3(...s.out).transformDirection(place));
 		});
-		painted.push((colors) => {
+		points.push(...mine);
+		let marked = false;
+		let inked = words.colors;
+		const ink = (colors: Words['colors']) => {
+			inked = colors;
 			const inks = rowColors(printed[i], colors, i).map((hex) => new Color(hex));
 			const shades = inks.map((ink) => ink.clone().multiplyScalar(0.72));
 			shape.stitches.forEach((s, k) => {
-				yarn.ink(k, inks[s.row]);
+				const base = inks[s.row];
+				const edge = marked && s.row === rows.length - 1;
+				const blue = base.b > base.r * 1.5 && base.b > base.g;
+				yarn.ink(k, edge ? new Color(blue ? EDGE_ON_BLUE : EDGE) : base);
 				lining.setColorAt(k, shades[s.row]);
 			});
 			yarn.inked();
 			if (lining.instanceColor) lining.instanceColor.needsUpdate = true;
-		});
-		scene.add(yarn.mesh, lining);
+		};
+		painted.push(ink);
+		const group = new Group();
+		group.add(yarn.mesh, lining);
+		scene.add(group);
+		let fluff: Fluff | undefined;
+		pieces[i] = {
+			group,
+			points: mine,
+			mark(on) {
+				if (on === marked) return;
+				marked = on;
+				ink(inked);
+			},
+			stuff(on) {
+				if (on && !fluff) {
+					fluff = fluffIn(shape);
+					if (!fluff) return;
+					// Short of an open edge, so there's room for what's sewn into it.
+					if (rows.at(-1)!.made.length > 8) fluff.upTo(rows.length - 4);
+					fluff.mesh.applyMatrix4(place);
+					group.add(fluff.mesh);
+					extras.push(fluff);
+				}
+				if (fluff) fluff.mesh.visible = on;
+			}
+		};
 		extras.push(yarn, lining);
 	});
 	const dispose = () => extras.forEach((x) => x.dispose());
@@ -170,6 +223,7 @@ export function buildFinished(
 			bead.position.addScaledVector(outs[near], PROUD - high);
 		bead.scale.setScalar(r);
 		scene.add(bead);
+		hung.push(bead);
 		points.push(bead.position.clone().multiplyScalar(1 + r / Math.max(bead.position.length(), 1)));
 	}
 
@@ -181,11 +235,15 @@ export function buildFinished(
 	sun.position.set(6, 14, 9);
 	scene.add(lamp, sun, new HemisphereLight('#ffffff', '#c98a94', 1.7));
 
-	return { scene, camera, middle, lamp, paint, dispose };
+	return { scene, camera, middle, lamp, paint, pieces, beads: hung, dispose };
 }
 
 /** Backs the camera off until every point is in view, and centres what it sees. Gives the point to turn about. */
-function frame(camera: PerspectiveCamera, points: readonly Vector3[], from: Vector3): Vector3 {
+export function frame(
+	camera: PerspectiveCamera,
+	points: readonly Vector3[],
+	from: Vector3
+): Vector3 {
 	const back = new Quaternion();
 	camera.position.copy(from);
 	camera.lookAt(0, 0, 0);

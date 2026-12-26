@@ -9,6 +9,8 @@
 	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
 	import { shadeName } from '#lib/core/crochet/yarn.ts';
 	import { howFar, nameOfStep, stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
+	import { fillingOf } from '#lib/core/crochet/filling.ts';
+	import { beforeClosing, joinPlan } from '#lib/core/crochet/join.ts';
 	import type { Pattern } from '#lib/core/crochet/pattern.ts';
 	import { LESSONS } from '#lib/core/crochet/lessons.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
@@ -24,6 +26,10 @@
 	import SetOutShort from '../instructions/SetOutShort.svelte';
 	import { library } from '../library/library.svelte.ts';
 	import StitchButtons from '../learn/StitchButtons.svelte';
+	import { entryOf } from '#lib/core/crochet/catalogue/catalogue.ts';
+	import { planFor } from '../finished/pictures.ts';
+	import JoinStage from '../join/JoinStage.svelte';
+	import JoinSteps from '../join/JoinSteps.svelte';
 	import Parts from '../parts/Parts.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
@@ -66,8 +72,21 @@
 	const total = shape.stitches.length;
 	const steps = stepsOf(making, rows);
 
+	/** When the stuffing goes in, and what the pattern says to do before that. */
+	// svelte-ignore state_referenced_locally
+	const filling = fillingOf(making, rows, steps, pattern.notes);
+	// svelte-ignore state_referenced_locally
+	const beforeIt = beforeClosing(pattern, part);
+	const fillAt =
+		filling && !filling.empty ? steps[filling.step].start + steps[filling.step].count : undefined;
+
 	/** Showing how the parts go together, rather than this part. */
 	let sewing = $state(false);
+	/** The finishing step on screen, and how many times it has been played again. */
+	let joinAt = $state(0);
+	let runs = $state(0);
+	/** Looking in at the stuffing. */
+	let peek = $state(false);
 	let info = $state<HTMLElement>();
 	let card = $state<HTMLElement>();
 	let playing = $state(false);
@@ -184,6 +203,22 @@
 				]
 			: [])
 	]);
+	/** Every part's stuffing, for putting them together. */
+	const fillings = $derived(
+		pattern.parts.map((p, i) => fillingOf(p, worked[i].rows, allSteps[i], pattern.notes))
+	);
+	const plan = $derived.by(() => {
+		if (!sewing) return undefined;
+		// A copy of one of the app's own patterns goes together the way its picture shows.
+		const own = saved?.from ? entryOf(saved.from) : undefined;
+		const same = own?.text === saved?.text ? own?.id : undefined;
+		return joinPlan(pattern, worked, planFor(same, !!(saved?.size || saved?.options)));
+	});
+	const filled = $derived(new Set(fillings.flatMap((f, i) => (f && !f.empty ? [i] : []))));
+	function joinTo(i: number) {
+		joinAt = Math.max(0, Math.min(pattern.finishing.length - 1, i));
+		runs++;
+	}
 	function goTo(i: number) {
 		rest();
 		sewing = i === pattern.parts.length;
@@ -224,7 +259,7 @@
 				? onward.charAt(0).toUpperCase() + onward.slice(1)
 				: 'All done'
 			: mine < steps.length - 1
-				? `${nameOfStep(step)} done`
+				? `${nameOfStep(step)} done${filling && !filling.empty && filling.step === mine ? ', now stuff it' : ''}`
 				: `${name} done${onward ? `, ${onward}` : ''}`
 	);
 
@@ -267,8 +302,17 @@
 		});
 	});
 
+	// The step being sewn is brought into view, wherever it is in the list.
+	$effect(() => {
+		void joinAt;
+		if (sewing)
+			void tick().then(() =>
+				info?.querySelector('.join [aria-current]')?.scrollIntoView({ block: 'start' })
+			);
+	});
+
 	function rest() {
-		playing = false;
+		playing = peek = false;
 		watched = undefined;
 		follow = true;
 	}
@@ -313,13 +357,24 @@
 		watched = full ? 0 : into;
 		playing = true;
 	}
+	/** Shows the round finished, from underneath, with the stuffing in. */
+	function showStuffing() {
+		rest();
+		watched = step.count;
+		peek = true;
+	}
 	function keys(e: KeyboardEvent) {
-		if (editing >= 0 || picking || sewing) return;
+		if (editing >= 0 || picking) return;
 		const { target } = e;
 		if (target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(target.tagName)) return;
 		if (e.key === ' ' && target instanceof HTMLElement && /^(BUTTON|A)$/.test(target.tagName))
 			return;
-		if (e.key === 'ArrowRight') lookAt(on + 1);
+		if (sewing) {
+			if (e.key === 'ArrowRight') joinTo(joinAt + 1);
+			else if (e.key === 'ArrowLeft') joinTo(joinAt - 1);
+			else if (e.key === ' ') runs++;
+			else return;
+		} else if (e.key === 'ArrowRight') lookAt(on + 1);
 		else if (e.key === 'ArrowLeft') lookAt(on - 1);
 		else if (e.key === ' ') play();
 		else return;
@@ -395,42 +450,47 @@
 		<div class="side">{@render every(true)}</div>
 	{/if}
 	<div class="stage">
-		<Canvas>
-			<Piece
-				{shape}
-				made={step.start + into}
-				{follow}
-				{marks}
-				{thread}
-				{colors}
-				lower={thread ? -0.12 : 0.08}
-				takeOver={() => (follow = false)}
-			/>
-		</Canvas>
+		{#if sewing && plan && saved}
+			<JoinStage words={saved} {plan} full={filled} step={joinAt} {runs} />
+		{:else}<Canvas>
+				<Piece
+					{shape}
+					made={step.start + into}
+					{follow}
+					{marks}
+					{thread}
+					{colors}
+					lower={thread ? -0.12 : peek ? 0.1 : 0.08}
+					stuffedAt={fillAt}
+					{peek}
+					takeOver={() => (follow = false)}
+				/>
+			</Canvas>{/if}
 		<div class="top">
 			{#if many && !roomy.current}<div class="parts">{@render every(false)}</div>{/if}
 		</div>
-		<div class="view">
-			<div class="says">
-				{#if !follow}<button onclick={() => (follow = true)}>Follow the hook</button>{/if}
-				{#if !open && !sewing && (playing || into > 0)}<p>{count}</p>{/if}
-				{#if thread}<Warmth />{/if}
-			</div>
-			<div class="shows">
-				<button aria-pressed={thread} onclick={() => ((thread = !thread), (follow = true))}>
-					Yarn path
-				</button>
-				<button aria-pressed={marks} onclick={() => (marks = !marks)}>Show shaping</button>
-			</div>
-		</div>
+		{#if !sewing && !peek}<div class="view">
+				<div class="says">
+					{#if !follow}<button onclick={() => (follow = true)}>Follow the hook</button>{/if}
+					{#if !open && !sewing && (playing || into > 0)}<p>{count}</p>{/if}
+					{#if thread}<Warmth />{/if}
+				</div>
+				<div class="shows">
+					<button aria-pressed={thread} onclick={() => ((thread = !thread), (follow = true))}>
+						Yarn path
+					</button>
+					<button aria-pressed={marks} onclick={() => (marks = !marks)}>Show shaping</button>
+				</div>
+			</div>{/if}
 	</div>
 
 	<section bind:this={info}>
 		{#if sewing}
 			<h1>Put it together</h1>
-			<ol class="sew">
-				{#each pattern.finishing as f, i (i)}<li>{short ? f : sayNote(f, terms)}</li>{/each}
-			</ol>
+			{#if plan}
+				<JoinSteps {pattern} {plan} {fillings} {terms} on={joinAt} choose={joinTo} />
+			{/if}
+			<WordingSwitch />
 		{:else}
 			<ol class="queue" aria-label="All the steps of {name}">
 				{@render fold('before', 0, on)}
@@ -467,6 +527,21 @@
 							<p class="soft">{sayAfter(making, rows)}</p>
 						{/if}
 						<p class="soft">Pattern: {wordsOf(s).source}</p>
+						{#if filling && fillAt !== undefined && i === filling.step}
+							<div class="fill">
+								<h2>Stuff it after this</h2>
+								{#each beforeIt as f (f)}<p>First: {short ? f : sayNote(f, terms)}</p>{/each}
+								<p>
+									{filling.closes
+										? `The opening is ${filling.open} stitches around now, and it gets smaller from here. Add a little more just before you close it.`
+										: 'Do it before you sew it to anything.'}
+								</p>
+								<p class="soft">Pattern: {filling.said}</p>
+								<button aria-pressed={peek} onclick={() => (peek ? rest() : showStuffing())}>
+									{peek ? 'Back to the round' : 'Show the stuffing'}
+								</button>
+							</div>
+						{/if}
 						{#if color !== yarn.hex}
 							<p class="mine">
 								Your yarn: {shade ?? 'your own color'}{yarn.said
@@ -566,7 +641,54 @@
 		{/if}
 	</section>
 
-	{#if !sewing}
+	{#if sewing}
+		<div class="player" role="group" aria-label="Player">
+			<div class="ends">
+				<span>Step {joinAt + 1} of {pattern.finishing.length}</span>
+				<span>
+					{joinAt === pattern.finishing.length - 1
+						? 'The last one'
+						: `${pattern.finishing.length - 1 - joinAt} to go after this`}
+				</span>
+			</div>
+			<div class="controls">
+				<div class="buttons">
+					<button
+						aria-label="The one before"
+						disabled={joinAt === 0}
+						onclick={() => joinTo(joinAt - 1)}
+					>
+						<svg class="solid" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M18 6v12l-9-6zM6 6v12" />
+						</svg>
+					</button>
+					<button class="play" aria-label="Watch step {joinAt + 1}" onclick={() => runs++}>
+						<svg class="solid" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M8 5v14l11-7z" />
+						</svg>
+					</button>
+					<button
+						aria-label="The one after"
+						disabled={joinAt === pattern.finishing.length - 1}
+						onclick={() => joinTo(joinAt + 1)}
+					>
+						<svg class="solid" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M6 6v12l9-6zM18 6v12" />
+						</svg>
+					</button>
+				</div>
+				<div class="press">
+					<button
+						class="main"
+						disabled={joinAt === pattern.finishing.length - 1}
+						onclick={() => joinTo(joinAt + 1)}
+					>
+						{joinAt === pattern.finishing.length - 1 ? 'The last step' : `Step ${joinAt + 1} done`}
+					</button>
+				</div>
+			</div>
+		</div>
+	{:else}
 		<div class="player" role="group" aria-label="Player">
 			<div class="slide whole" style:--n={steps.length}>
 				<div class={{ track: true, close: steps.length > 30 }} aria-hidden="true">
@@ -756,11 +878,14 @@
 		max-width: 46rem;
 		margin-inline: auto;
 	}
-	.sew {
+	.fill {
 		display: grid;
-		gap: 0.75rem;
-		padding: 1rem 0 0 1.3rem;
-		font-size: 1.15rem;
+		justify-items: start;
+		gap: 0.35rem;
+		margin-top: 0.75rem;
+		padding: 0.7rem 0.8rem 0.8rem;
+		border-radius: 0.75rem;
+		border: 2px solid var(--line);
 	}
 	.queue {
 		list-style: none;

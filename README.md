@@ -9,6 +9,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 - **A library to search**, with favorites and categories of your own. Its patterns were written for this app. Every pattern shows its finished piece, drawn from its own stitches.
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Making works like a music player.** Play shows a round being made and the skip buttons, slider and list look around. One press says a round is done, because hands are full of yarn in between. The screen stays on.
+- **Parts come together in 3D**, one finishing step at a time, in the places the pattern's words give. It says when to put the stuffing in, before the opening gets small.
 - **Patterns in several sizes** ask which one you're making. The instructions, counts, yarn and 3D piece follow, and so do choices such as "Option 1" and "Option 2".
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
 - **Any yarn can be any color**, for the whole pattern, one part, or from any round on, whatever the pattern says. The choice is kept beside the pattern's words, never in them.
@@ -28,6 +29,8 @@ src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
     shape.ts             where every stitch sits in 3D
     strand.ts            the one length of yarn that runs through them all, loop by loop
     amount.ts            how much yarn a pattern takes, from the length of that strand
+    join.ts              which part goes where in each finishing step, from its words
+    filling.ts           when a part gets its stuffing
     yarn.ts              which yarn each row is in, and the colour to draw it, from the pattern's words
     catalogue/           the patterns that come with the app, and links to free ones elsewhere
     lessons.ts           how to make each stitch and simple fabric, with a practice piece
