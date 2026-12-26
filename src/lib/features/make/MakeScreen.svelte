@@ -12,6 +12,7 @@
 		TOGETHER
 	} from '#lib/core/crochet/english.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
+	import { saysTotal, setOut } from '#lib/core/crochet/set-out.ts';
 	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
 	import { shadeName } from '#lib/core/crochet/yarn.ts';
 	import { howFar, nameOfStep, stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
@@ -26,6 +27,8 @@
 	import { printedYarns, rowColors, withRows, withYarnEverywhere } from '../colors/my-colors.ts';
 	import PickColor from '../colors/PickColor.svelte';
 	import EditLine from '../edit/EditLine.svelte';
+	import SetOut from '../instructions/SetOut.svelte';
+	import SetOutShort from '../instructions/SetOutShort.svelte';
 	import { library } from '../library/library.svelte.ts';
 	import StitchButtons from '../learn/StitchButtons.svelte';
 	import Parts from '../parts/Parts.svelte';
@@ -372,6 +375,7 @@
 				{#each steps as s, i (i)}
 					<li>
 						{#if i === on}
+							{const blocks = $derived(short ? undefined : setOut(making.lines[s.line], terms))}
 							<article bind:this={card} aria-current="step">
 								{#each s.notes as l (l)}<p class="note">{sayOf(l)}</p>{/each}
 								<header>
@@ -379,10 +383,16 @@
 									<span>
 										{s.of > 1
 											? `${s.nth} of ${s.of} the same`
-											: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
+											: blocks && saysTotal(blocks)
+												? ''
+												: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
 									</span>
 								</header>
-								<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
+								{#if blocks}
+									<SetOut {blocks} />
+								{:else}
+									<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
+								{/if}
 								{#each s.after as l (l)}<p class="note">{sayOf(l)}</p>{/each}
 								{#if i === steps.length - 1 && !s.after.length && !making.lines[s.line].notes.length}
 									<p class="soft">{sayAfter(making, rows)}</p>
@@ -488,7 +498,13 @@
 								onclick={() => lookAt(i)}
 							>
 								<b>{s.kind === 'chain' ? 'Ch' : s.number}</b>
-								<span class="words">{saidOf(s)}</span>
+								{#if short}
+									<span class="words">{saidOf(s)}</span>
+								{:else}
+									<SetOutShort
+										blocks={setOut(making.lines[s.line], terms).filter((b) => !('is' in b))}
+									/>
+								{/if}
 								<span class={{ mine: i === mine && !done }}>
 									{i === mine && !done ? 'My place' : past(i) ? 'Done' : s.count}
 								</span>

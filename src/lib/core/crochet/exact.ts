@@ -9,8 +9,8 @@ import { STITCH_NAMES } from './stitch-names.ts';
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const INC = '(2 single crochets in 1 stitch)';
-const DEC = '(2 stitches worked together into 1)';
+export const INC = '(2 single crochets in 1 stitch)';
+export const DEC = '(2 stitches worked together into 1)';
 
 /** Every abbreviation spelled out, wherever it is in a sentence. */
 function sayWords(text: string, terms: Terms = 'US'): string {
