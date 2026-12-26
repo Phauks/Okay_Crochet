@@ -41,9 +41,12 @@
 				<a class="button main" href={entry.link.href} target="_blank" rel="noreferrer">
 					Open their page
 				</a>
-				<a class="button" href="/add?url={encodeURIComponent(entry.link.href)}">
-					Read it in this app
-				</a>
+				{#if !entry.link.unread}<a
+						class="button"
+						href="/add?url={encodeURIComponent(entry.link.href)}"
+					>
+						Read it in this app
+					</a>{/if}
 			{:else}
 				<button class="main" onclick={make}>{saved ? 'Open my copy' : 'Make this'}</button>
 			{/if}

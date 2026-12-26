@@ -8,6 +8,8 @@
 	import { finding } from './finding.svelte.ts';
 	import Heart from './Heart.svelte';
 	import { library } from './library.svelte.ts';
+	import Photos from './Photos.svelte';
+	import { PLACES } from './places.ts';
 	import { saveFile } from './save-file.ts';
 
 	let said = $state('');
@@ -50,10 +52,8 @@
 		].filter((s) => s.cards.length)
 	);
 	const total = $derived(sections.reduce((n, s) => n + s.cards.length, 0));
-	const narrowed = $derived(!!finding.typed.trim() || finding.show !== 'all' || !!group);
-	const elsewhere = $derived(
-		`https://www.ravelry.com/patterns/search#craft=crochet&availability=free&query=${encodeURIComponent(finding.typed.trim())}`
-	);
+	/** What to look for elsewhere: the words typed, or else the category. */
+	const wanted = $derived(finding.typed.trim() || group);
 	function clear() {
 		finding.typed = finding.group = '';
 		finding.show = 'all';
@@ -157,13 +157,26 @@
 				<div class="row"><button class="main" onclick={clear}>Show every pattern</button></div>
 			</section>
 		{/each}
-		{#if narrowed && finding.typed.trim()}
-			<p class="more">
-				<a href={elsewhere} target="_blank" rel="noreferrer">
-					Search Ravelry for free "{finding.typed.trim()}" patterns
-				</a>
-				It's free, but you need to sign in there.
-			</p>
+		{#if finding.show === 'all'}
+			{#key wanted}<Photos {wanted} />{/key}
+			<section aria-label="More places to look">
+				<h2>More places to look</h2>
+				<p class="lead">
+					{wanted
+						? `Each one opens a search for "${wanted}" on its own site.`
+						: 'Type something above and each one opens a search for it.'}
+				</p>
+				<ul class="places">
+					{#each PLACES as { name, what, home, find } (name)}
+						<li>
+							<a href={wanted && find ? find(wanted) : home} target="_blank" rel="noreferrer">
+								<b>{name}</b>
+								<span>{what}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
 		{/if}
 	{/if}
 
@@ -298,13 +311,11 @@
 		top: 0.4rem;
 		right: 0.4rem;
 	}
-	.more {
-		line-height: 1.6;
+	.lead {
+		margin-bottom: 0.6rem;
 	}
-	.more a {
-		display: inline-block;
-		padding: 0.6rem 0;
-		font-weight: 600;
+	.places {
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
 	}
 	@media (min-width: 48rem) {
 		.find {

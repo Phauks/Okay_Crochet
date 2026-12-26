@@ -23,5 +23,5 @@ export interface Entry {
 	text?: string;
 	terms: SavedPattern['terms'];
 	/** Its own page on another site. */
-	link?: { href: string; by: string };
+	link?: { href: string; by: string; unread?: boolean };
 }

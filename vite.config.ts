@@ -70,9 +70,10 @@ export default defineConfig({
 					// The text reader is WebAssembly; this allows no `eval` of script text.
 					'script-src': ['self', 'wasm-unsafe-eval'],
 					'style-src': ['self', 'unsafe-inline'],
-					'img-src': ['self', 'data:', 'blob:'],
+					// Real photos, when asked for, come straight from Wikimedia Commons (library/photos.ts).
+					'img-src': ['self', 'data:', 'blob:', 'https://upload.wikimedia.org'],
 					'font-src': ['self', 'data:'],
-					'connect-src': ['self', 'data:', 'blob:'],
+					'connect-src': ['self', 'data:', 'blob:', 'https://commons.wikimedia.org'],
 					'worker-src': ['self', 'blob:'],
 					'object-src': ['none'],
 					'base-uri': ['self'],
