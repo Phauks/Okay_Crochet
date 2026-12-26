@@ -262,6 +262,9 @@ test('keeps the screen on while making', async ({ page }) => {
 test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByRole('button', { name: 'Start making' }).click();
+	// The whole pattern has a Round 3 to press as well, so wait until it has gone.
+	const player = page.getByRole('group', { name: 'Player' });
+	await expect(player).toBeVisible();
 	const last = page.getByRole('button', { name: /^Round 3:/ });
 	for (const path of ['', '/learn/flat-circle']) {
 		if (path) await page.goto(path);
@@ -269,8 +272,7 @@ test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 		await end.scrollIntoViewIfNeeded();
 		await expect(end).toBeInViewport();
 		await expect(page.locator('canvas')).toBeInViewport({ ratio: 1 });
-		if (!path)
-			await expect(page.getByRole('group', { name: 'Player' })).toBeInViewport({ ratio: 1 });
+		if (!path) await expect(player).toBeInViewport({ ratio: 1 });
 		expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
 			true
 		);
