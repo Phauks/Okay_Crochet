@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { sayLine, sayPattern } from '#lib/core/crochet/english.ts';
+	import { sayLine, sayPart, sayPattern } from '#lib/core/crochet/english.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { SURE_ENOUGH } from '../add/sure-enough.ts';
 	import { library } from '../library/library.svelte.ts';
@@ -28,30 +28,48 @@
 	});
 
 	const wrong = $derived(
-		new Set(worked.flatMap((w, p) => w.problems.map((x) => `${p}.${x.line}`))).size
+		new Set(
+			worked.flatMap((w, p) =>
+				(pattern.parts[p].copy?.at ?? 1) > 1 ? [] : w.problems.map((x) => `${p}.${x.line}`)
+			)
+		).size
 	);
 
 	const parts = $derived(
-		pattern.parts.map((part, p) => ({
-			name: part.name,
-			lines: part.lines.map((line, i) => ({
-				line,
-				rows: worked[p].rows.filter((r) => r.line === i),
-				problem: worked[p].problems.find((x) => x.line === i)
-			}))
-		}))
+		pattern.parts.flatMap((part, p) =>
+			// Several the same are checked once.
+			part.copy && part.copy.at > 1
+				? []
+				: [
+						{
+							name: sayPart({ name: part.name }) + (part.copy ? `, make ${part.copy.of}` : ''),
+							lines: part.lines.map((line, i) => ({
+								line,
+								rows: worked[p].rows.filter((r) => r.line === i),
+								problem: worked[p].problems.find((x) => x.line === i)
+							}))
+						}
+					]
+		)
 	);
 	const show = () =>
 		document.querySelector('li.bad')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
 	/** Puts a corrected line back into the pattern's text. */
-	function correct(source: string, now: string) {
+	function correct(source: string, typed: string) {
+		const now = typed.replace(/\s+/g, ' ');
 		if (source === now || !now.trim()) return;
 		// A line that wrapped was joined with spaces, so its words are found with any space between.
 		const words = source.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 		library.change(saved.id, {
 			text: saved.text.replace(new RegExp(words.join('\\s+')), () => now)
 		});
+	}
+	/** Lines wrap to fit but stay one line, so Enter finishes the change. */
+	function oneLine(e: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
+		if (e.key !== 'Enter') return;
+		e.preventDefault();
+		e.currentTarget.blur();
 	}
 	const canStart = $derived(worked.some((w) => w.rows.length > 0));
 	function start() {
@@ -124,12 +142,13 @@
 			<ol>
 				{#each part.lines as { line, rows, problem }, i (i + line.source)}
 					<li class={{ bad: problem }}>
-						<input
+						<textarea
 							id="line-{p}-{i}"
+							rows="1"
 							value={line.source}
 							aria-label="Pattern line"
-							onchange={(e) => correct(line.source, e.currentTarget.value)}
-						/>
+							onkeydown={oneLine}
+							onchange={(e) => correct(line.source, e.currentTarget.value)}></textarea>
 						{#if problem}<p class="problem">{problem.text}</p>{:else if line.kind !== 'note'}<p>
 								{sayLine(line, rows)}
 							</p>{/if}
@@ -142,6 +161,21 @@
 				"Rnd" or "Row".
 			</p>
 		{/each}
+		{#if pattern.finishing.length}
+			<h2>Putting it together</h2>
+			<ol class="finishing">
+				{#each pattern.finishing as step, i (i + step)}
+					<li>
+						<textarea
+							rows="1"
+							value={step}
+							aria-label="Finishing step"
+							onkeydown={oneLine}
+							onchange={(e) => correct(step, e.currentTarget.value)}></textarea>
+					</li>
+				{/each}
+			</ol>
+		{/if}
 		<div class="row keep">
 			<button onclick={english} disabled={!canStart}>Save the plain English</button>
 			<button onclick={() => asking?.showModal()}>Delete this pattern</button>
@@ -230,7 +264,14 @@
 		background: var(--warn);
 		color: #2b0f1c;
 	}
-	input {
+	textarea {
+		display: block;
+		resize: none;
+		field-sizing: content;
+		line-height: 1.4;
+	}
+	input,
+	textarea {
 		width: 100%;
 		min-height: 2.25rem;
 		border: 0;
@@ -281,8 +322,7 @@
 			position: sticky;
 			top: 0;
 			height: 100dvh;
-			display: grid;
-			align-items: center;
+			overflow-y: auto;
 		}
 	}
 </style>

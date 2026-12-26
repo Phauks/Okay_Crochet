@@ -2,6 +2,7 @@
 	import { Canvas } from '@threlte/core';
 	import type { Lesson } from '#lib/core/crochet/lessons.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
+	import { PLAIN_YARN } from '#lib/core/crochet/yarn.ts';
 	import { readPattern } from '../library/read-pattern.ts';
 	import Piece from '../make/Piece.svelte';
 
@@ -28,7 +29,14 @@
 <main>
 	<div class="stage">
 		<Canvas>
-			<Piece {shape} {made} {follow} marks={false} takeOver={() => (follow = false)} />
+			<Piece
+				{shape}
+				{made}
+				{follow}
+				marks={false}
+				yarn={PLAIN_YARN}
+				takeOver={() => (follow = false)}
+			/>
 		</Canvas>
 		<a class="button" href="/learn">All stitches</a>
 		<button onclick={() => ((made = 0), (follow = true))} disabled={made < total}>

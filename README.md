@@ -17,6 +17,7 @@ src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
     work.ts              works each stitch and checks the counts
     english.ts           data to plain English
     shape.ts             where every stitch sits in 3D
+    yarn.ts              the colour to draw a yarn, from the pattern's words for it
     lessons.ts           how to make each stitch and simple fabric, with a practice piece
 src/lib/features/        the screens
 src/routes/              their addresses

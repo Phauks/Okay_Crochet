@@ -1,4 +1,4 @@
-import type { Block, Tilt } from './page-lines.ts';
+import { slopeAt, type Block, type Tilt } from './page-lines.ts';
 
 /**
  * Evens out the light on a photographed page: every pixel is divided by the paper's brightness
@@ -70,7 +70,7 @@ export function level(from: Picture, tilt: Tilt, scale: number): Picture {
 	const out = new Uint8ClampedArray(width * height * 4).fill(255);
 	for (let y = 0; y < height; y++) {
 		const flat = (y + 0.5) / scale - 0.5;
-		const slope = tilt.a + tilt.b * flat;
+		const slope = slopeAt(tilt, flat);
 		for (let x = 0; x < width; x++) {
 			const fx = Math.min(w - 1.001, Math.max(0, (x + 0.5) / scale - 0.5));
 			const fy = flat + slope * (fx - tilt.middle);
@@ -88,6 +88,94 @@ export function level(from: Picture, tilt: Tilt, scale: number): Picture {
 			out[i] = out[i + 1] = out[i + 2] = v;
 		}
 	}
+	return { data: out, width, height };
+}
+
+/** The same slopes on a copy of the page `scale` times the size. */
+export const scaled = (tilt: Tilt, scale: number): Tilt => ({
+	knots: tilt.knots.map((k) => ({ ...k, y: k.y * scale })),
+	middle: tilt.middle * scale
+});
+
+/** The steepest slope looked for, and the step between tries. */
+const STEEPEST = 0.1;
+const STEP = 0.004;
+
+/**
+ * How the lines in one column slope, seen from the ink alone, so it works where the letters can't
+ * be read yet. In each strip of the page, the right slope is the one that packs the ink into
+ * sharp, separate lines.
+ */
+export function tiltSeen(from: Picture, textHeight: number): Tilt {
+	const { data, width: w, height: h } = from;
+	const middle = w / 2;
+	const strip = Math.round(textHeight * 5);
+	const reach = Math.ceil(STEEPEST * middle) + 1;
+	const found: { y: number; slope: number }[] = [];
+	for (let top = 0; top < h; top += Math.round(textHeight * 2)) {
+		let best = 0;
+		let most = 0;
+		let level = 0;
+		for (let k = -Math.round(STEEPEST / STEP); k <= STEEPEST / STEP; k++) {
+			const slope = k * STEP;
+			const ink = new Float32Array(strip + reach * 2);
+			for (let x = 0; x < w; x += 3) {
+				const shift = Math.round(slope * (x - middle));
+				for (let y = Math.max(0, -top - shift); y < strip; y++) {
+					const at = top + y + shift;
+					if (at >= h) break;
+					ink[y] += 255 - data[(at * w + x) * 4];
+				}
+			}
+			let sharp = 0;
+			for (let y = 1; y < strip; y++) sharp += (ink[y] - ink[y - 1]) ** 2;
+			if (k === 0) level = sharp;
+			if (sharp > most) {
+				most = sharp;
+				best = slope;
+			}
+		}
+		// A strip with no clear answer says nothing, rather than something wrong.
+		if (most > level * 1.05 || best === 0) found.push({ y: top + strip / 2, slope: best });
+	}
+	const knots = found.map((f, i) => {
+		const near = found.slice(Math.max(0, i - 1), i + 2).map((n) => n.slope);
+		return { y: f.y, slope: near.toSorted((a, b) => a - b)[Math.floor(near.length / 2)] };
+	});
+	return { knots, middle };
+}
+
+/**
+ * Paints out solid dark shapes, such as a round "STEP 1" badge, which a reader would otherwise mix
+ * into the lines beside them. Letters, even in a bold heading, never fill a square twice the height of the text.
+ */
+export function withoutBadges({ data, width, height }: Picture, textHeight: number): Picture {
+	const box = Math.max(4, Math.round(textHeight * 2));
+	const W = width + 1;
+	const sum = new Uint32Array(W * (height + 1));
+	for (let y = 0; y < height; y++)
+		for (let x = 0, row = 0; x < width; x++) {
+			row += data[(y * width + x) * 4] < 150 ? 1 : 0;
+			sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + row;
+		}
+	const out = new Uint8ClampedArray(data);
+	const step = Math.max(1, box >> 2);
+	const grow = Math.round(box * 0.5);
+	for (let y = 0; y + box <= height; y += step)
+		for (let x = 0; x + box <= width; x += step) {
+			const dark =
+				sum[(y + box) * W + x + box] -
+				sum[y * W + x + box] -
+				sum[(y + box) * W + x] +
+				sum[y * W + x];
+			if (dark < box * box * 0.7) continue;
+			for (let v = Math.max(0, y - grow); v < Math.min(height, y + box + grow); v++)
+				out.fill(
+					255,
+					(v * width + Math.max(0, x - grow)) * 4,
+					(v * width + Math.min(width, x + box + grow)) * 4
+				);
+		}
 	return { data: out, width, height };
 }
 
@@ -115,5 +203,7 @@ export function cut(from: Picture, block: Block): Picture {
 				((y + edge) * W + edge + Math.max(0, o.x0 - x0 - 3)) * 4,
 				((y + edge) * W + edge + Math.min(width, o.x1 - x0 + 3)) * 4
 			);
-	return { data: out, width: W, height: height + edge * 2 };
+	const piece = withoutBadges({ data: out, width: W, height: height + edge * 2 }, block.textHeight);
+	const tilt = tiltSeen(piece, block.textHeight);
+	return tilt.knots.every((k) => Math.abs(k.slope) < STEP) ? piece : level(piece, tilt, 1);
 }

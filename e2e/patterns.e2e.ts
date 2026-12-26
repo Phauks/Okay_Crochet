@@ -78,3 +78,16 @@ for (const file of ['page.jpg', 'page.pdf'])
 		await expect(page.getByAltText(/pattern page/)).toBeVisible();
 		expect(outside).toEqual([]);
 	});
+
+test('reads two pages chosen together as one pattern', async ({ page }) => {
+	test.setTimeout(90_000);
+	await page.goto('/add');
+	await page.locator('#file').setInputFiles(['e2e/page.pdf', 'e2e/page.jpg']);
+	await expect(page).toHaveURL(/\/pattern\//, { timeout: 80_000 });
+	const first = await page.getByRole('textbox', { name: 'Pattern line' }).count();
+	expect(first).toBeGreaterThan(15);
+	const tall = await page
+		.getByAltText(/pattern page/)
+		.evaluate((i: HTMLImageElement) => i.naturalHeight / i.naturalWidth);
+	expect(tall).toBeGreaterThan(1.5);
+});

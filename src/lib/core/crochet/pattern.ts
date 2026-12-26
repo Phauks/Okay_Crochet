@@ -23,6 +23,12 @@ export type Step =
 
 export type Start = 'ring' | 'chain' | 'previous';
 
+export interface Strand {
+	chain: number;
+	skipFirst: number;
+	steps: Step[];
+}
+
 export interface Line {
 	/** The designer's own words, untouched. */
 	source: string;
@@ -30,11 +36,23 @@ export interface Line {
 	from: number;
 	to: number;
 	start: Start;
+	/** Chains made at the start of this same line, before it's worked into. */
+	chain?: number;
+	/** A ring made of joined chains, or stitches all worked into one chain, instead of a magic ring. */
+	ring?: { chain: number; joined: boolean };
 	steps: Step[];
+	/** Worked back along the other side of the starting chain, which makes an oval. */
+	back?: Step[];
+	/** More lengths, each with a chain of its own, grown from where the first one ended. */
+	strands?: Strand[];
+	/** The yarn it's made in: the pattern's code for it, and its colour when the pattern says. */
+	yarn?: { code: string; colour?: string };
 	/** Chains passed over at the start of the first row. */
 	skipFirst: number;
 	/** The stitch count the designer printed, when there is one. */
 	stated?: number;
+	/** The printed count was there but too faint to read. */
+	faint?: boolean;
 	turn: boolean;
 	join: boolean;
 	/** Turning chain that doesn't count as a stitch. */
@@ -50,10 +68,16 @@ export interface Line {
 export interface Part {
 	name: string;
 	lines: Line[];
+	/** Which one this is, when the pattern asks for several the same. */
+	copy?: { at: number; of: number };
 }
 
 export interface Pattern {
 	parts: Part[];
+	/** General advice given before the first part. */
+	notes: string[];
+	/** How the finished parts go together. */
+	finishing: string[];
 }
 
 /** One stitch in the finished piece, and the stitches below that it's worked into. */
@@ -69,6 +93,8 @@ export interface Made {
 }
 
 export interface MadeRow {
+	/** Set when it starts from joined chains or a single chain rather than a magic ring. */
+	ring?: Line['ring'];
 	/** Its number as printed. */
 	number: number;
 	line: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageLines, type Word } from './page-lines.ts';
+import { onThePage, pageLines, type Word } from './page-lines.ts';
 
 /** Words of a page as a reader would place them: 20 high, 10 a letter, tilted by `slope`. */
 function page(rows: [x: number, y: number, text: string][], slope = 0): Word[] {
@@ -39,5 +39,18 @@ describe('pageLines', () => {
 			[420, 60 + i * 40, right[i]]
 		]);
 		expect(pageLines(page([[0, 0, intro], ...rows]), String)).toEqual([intro, ...left, ...right]);
+	});
+});
+
+describe('onThePage', () => {
+	it('drops what was read in the cloth around the page', () => {
+		const print = page(left.map((l, i): [number, number, string] => [400, 200 + i * 40, l]));
+		const cloth = page([
+			[0, 210, 'a'],
+			[90, 250, 'Tae'],
+			[1200, 300, 'wily'],
+			[500, 900, 'oo']
+		]).map((w, i) => ({ ...w, line: 50 + i, sure: 40 }));
+		expect(onThePage([...print, ...cloth])).toEqual(print);
 	});
 });

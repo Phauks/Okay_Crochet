@@ -32,8 +32,12 @@ const uses = (steps: readonly Step[]): number =>
 		0
 	);
 
-function workRow(line: Line, below: number): { made: Made[]; used: number } {
+type Workable = Pick<Line, 'kind' | 'start' | 'steps' | 'skipFirst' | 'back'>;
+
+function workRow(line: Workable, below: number): { made: Made[]; used: number } {
 	const made: Made[] = [];
+	/** Going back along the other side of the chain, where the last chain is already filled. */
+	let other = false;
 	let used = line.start === 'chain' && line.kind !== 'chain' ? line.skipFirst : 0;
 	const ring = line.start === 'ring';
 
@@ -47,7 +51,7 @@ function workRow(line: Line, below: number): { made: Made[]; used: number } {
 				? []
 				: act.same
 					? [Math.max(0, used - 1)]
-					: Array.from({ length: act.over }, (_, i) => used + i);
+					: Array.from({ length: act.over }, (_, i) => (other ? below - 2 - used - i : used + i));
 		used += act.over;
 		for (let i = 0; i < act.make; i++) {
 			made.push({
@@ -87,6 +91,14 @@ function workRow(line: Line, below: number): { made: Made[]; used: number } {
 		});
 	};
 	walk(line.steps, 0);
+	if (line.back) {
+		const front = used;
+		other = true;
+		used = 0;
+		walk(line.back, line.skipFirst + 1);
+		// Too few chains for the other side is as wrong as too few for the first.
+		used = Math.max(front, used + line.skipFirst + 1);
+	}
 	return { made, used };
 }
 
@@ -103,6 +115,25 @@ export function workPart(part: Part): Worked {
 		if (line.kind === 'note' && line.unread === undefined) return;
 		if (line.unread !== undefined) {
 			problems.push({ line: index, what: 'unread', text: `I couldn't read "${line.unread}".` });
+			// With its count known, the rounds after it can still be worked and checked.
+			const below = rows.at(-1)?.made.length ?? 0;
+			const n = line.stated;
+			if (n && (below || line.from === 1))
+				for (let r = line.from; r <= line.to; r++)
+					rows.push({
+						number: r,
+						line: index,
+						kind: line.kind === 'row' ? 'row' : 'round',
+						start: below ? 'previous' : 'ring',
+						turned: line.kind === 'row' && below > 0,
+						made: Array.from({ length: n }, (_, i) => ({
+							stitch: 'sc',
+							into: below ? [Math.floor((i * below) / n)] : [],
+							kind: 'plain'
+						})),
+						below,
+						used: below
+					});
 			return;
 		}
 		const due =
@@ -133,6 +164,18 @@ export function workPart(part: Part): Worked {
 				}
 				use = part.lines[from];
 			}
+			const chained = (chain: number) =>
+				rows.push({
+					number: n,
+					line: index,
+					kind: 'chain',
+					start: 'chain',
+					turned: false,
+					made: Array.from({ length: chain }, () => ({ stitch: 'ch', into: [], kind: 'chain' })),
+					below: 0,
+					used: 0
+				});
+			if (use.chain) chained(use.chain);
 			const last = rows.at(-1);
 			const below = last?.made.length ?? 0;
 			if (!last && use.start === 'previous') {
@@ -151,11 +194,32 @@ export function workPart(part: Part): Worked {
 				line: index,
 				kind: use.kind as MadeRow['kind'],
 				start: use.start,
+				ring: use.ring,
 				turned,
 				made,
 				below,
 				used
 			});
+			for (const strand of use.strands ?? []) {
+				chained(strand.chain);
+				const more = workRow({ ...strand, kind: 'row', start: 'chain' }, strand.chain);
+				rows.push({
+					number: n,
+					line: index,
+					kind: 'row',
+					start: 'chain',
+					turned: true,
+					...more,
+					below: strand.chain
+				});
+				if (more.used !== strand.chain)
+					problems.push({
+						line: index,
+						row: n,
+						what: more.used > strand.chain ? 'too-many' : 'left-over',
+						text: `This works into ${more.used} of the ${strand.chain} chains just made.`
+					});
+			}
 			const word = line.kind === 'round' ? 'round' : 'row';
 			const before = problems.length;
 			if (use.start !== 'ring' && use.kind !== 'chain') {
@@ -181,6 +245,17 @@ export function workPart(part: Part): Worked {
 					what: 'count',
 					text: `The pattern says ${line.stated} stitches, but this works out to ${made.length}.`
 				});
+			if (line.faint) {
+				// The next round says how many stitches it needs, which stands in for the lost count.
+				const next = part.lines.slice(index + 1).find((l) => l.kind !== 'note');
+				if (!next || next.steps.length === 0 || uses(next.steps) !== made.length)
+					problems.push({
+						line: index,
+						row: n,
+						what: 'count',
+						text: `The printed count is too faint to read. This works out to ${made.length} stitches.`
+					});
+			}
 			// Carry on from the printed count, so one misread number flags its own line and not every line after it.
 			if (problems.length > before && line.stated) {
 				while (made.length < line.stated)

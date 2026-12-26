@@ -52,7 +52,7 @@ export function nameOf(text: string): string {
 			.split(/\r?\n/)
 			.find((l) => l.trim())
 			?.trim() ?? '';
-	const title = first.length <= 60 && !/^\W*(rnds?|rounds?|rows?|r|ch|chain)\b\s*\d/i.test(first);
+	const title = first.length <= 40 && !/^\W*(rnds?|rounds?|rows?|r|ch|chain)\b\s*\d/i.test(first);
 	return (title && first.replace(/[:.]$/, '')) || 'My pattern';
 }
 

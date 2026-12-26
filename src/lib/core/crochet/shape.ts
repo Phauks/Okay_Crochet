@@ -54,7 +54,11 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		total += r.made.length;
 	}
 	if (total === 0) return { stitches: [], rowStart, radius: 1, into: [], round: true };
-	const round = rows[0].start === 'ring';
+	const round = rows.some((r) => r.kind === 'round');
+	/** Half the length of the chain an oval grows around. */
+	const spine = round && rows[0].kind === 'chain' ? Math.max(rows[0].made.length - 2, 0) / 2 : 0;
+	/** Lengths that each start with a chain of their own fan out from one point. */
+	const strands = round ? [] : rows.flatMap((r, i) => (r.kind === 'chain' ? [i] : []));
 	const P: Vec[] = [];
 	const parents: number[][] = [];
 	const links: [a: number, b: number, length: number, give: number][] = [];
@@ -65,23 +69,53 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 	rows.forEach((row, r) => {
 		const n = row.made.length;
 		const tall = Math.max(...row.made.map((m) => HEIGHT[m.stitch]), 0.4);
-		const next = Math.max((n * WIDTH) / (2 * Math.PI), 0.5);
-		if (round) y -= r === 0 ? 0 : Math.sqrt(Math.max(tall ** 2 - (next - radius) ** 2, 0.02));
+		const next = Math.max((n * WIDTH - spine * 4) / (2 * Math.PI), 0.5);
+		if (round)
+			y -=
+				r === 0 || row.start !== 'previous'
+					? 0
+					: Math.sqrt(Math.max(tall ** 2 - (next - radius) ** 2, 0.02));
 		else y += r === 0 ? 0 : tall;
-		radius = next;
+		if (row.kind !== 'chain') radius = next;
 		const belowStart = rowStart[r - 1];
-		const flip = row.turned && r > 0;
+		// The chain nearest the hook is the last one made, so work into a chain also runs back along it.
+		const flip = (row.turned || row.start === 'chain') && r > 0;
+		const strand = strands.length > 1 ? strands.findLastIndex((s) => s <= r) : -1;
 		row.made.forEach((m, i) => {
 			const me = P.length;
 			// A turned row starts where the last one ended, so its first stitch goes into the last one made.
 			const into =
-				r === 0 || row.start === 'ring'
+				r === 0 || row.start === 'ring' || row.kind === 'chain'
 					? []
 					: m.into
 							.filter((k) => k < row.below)
 							.map((k) => belowStart + (flip ? row.below - 1 - k : k));
 			parents.push(into);
-			if (round) {
+			if (strand >= 0) {
+				const lean = (strand - (strands.length - 1) / 2) * 0.8 + Math.PI / 2;
+				const start = strands[strand];
+				const reach = (r === start ? i : rows[start].made.length - 2 - i) * WIDTH;
+				const beside = r === start ? 0 : HEIGHT[m.stitch];
+				P.push([
+					reach * Math.cos(lean) - beside * Math.sin(lean),
+					reach * Math.sin(lean) + beside * Math.cos(lean),
+					0
+				]);
+			} else if (round && row.kind === 'chain') P.push([((n - 1) / 2 - i) * WIDTH, y, 0]);
+			else if (spine && row.start === 'chain') {
+				// Down one side of the chain, round its end, and back along the other.
+				const a = Math.PI + ((i + 0.5) / n) * 2 * Math.PI;
+				P.push([(spine + 1) * Math.cos(a), y, Math.sin(a)]);
+			} else if (spine) {
+				// Straight out from the chain, so the oval keeps its shape as it grows.
+				const x = into.reduce((s, k) => s + P[k][0], 0) / Math.max(into.length, 1);
+				const z = into.reduce((s, k) => s + P[k][2], 0) / Math.max(into.length, 1);
+				const near = Math.max(-spine, Math.min(spine, x));
+				const l = Math.hypot(x - near, z) || 1;
+				const o = [(x - near) / l, z / l];
+				const side = m.share ? (m.share.at - (m.share.of + 1) / 2) * 0.6 : 0;
+				P.push([x + o[0] * tall * 0.9 - o[1] * side, y, z + o[1] * tall * 0.9 + o[0] * side]);
+			} else if (round) {
 				const angles = into.map((k) => Math.atan2(P[k][2], P[k][0]));
 				let a = (i / n) * 2 * Math.PI;
 				if (angles.length) {
@@ -103,7 +137,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 			if (i > 0) links.push([me - 1, me, WIDTH, 0.5]);
 			for (const k of into) links.push([k, me, HEIGHT[m.stitch], into.length > 1 ? 0.35 : 0.5]);
 		});
-		if (round && n > 2) links.push([P.length - 1, P.length - n, WIDTH, 0.5]);
+		if (row.kind === 'round' && n > 2) links.push([P.length - 1, P.length - n, WIDTH, 0.5]);
 	});
 
 	const counts = rows.map((r) => r.made.length);
@@ -113,7 +147,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 		const s = rowStart[r];
 		const n = counts[r];
 		const k = i - s;
-		return round
+		return rows[r].kind === 'round'
 			? [s + ((k - 1 + n) % n), s + ((k + 1) % n)]
 			: [s + Math.max(0, k - 1), s + Math.min(n - 1, k + 1)];
 	};
@@ -133,7 +167,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 
 	for (let t = 0; t < TURNS; t++) {
 		if (stuffed && t < TURNS * 0.85) {
-			const push = P.map((_, i) => outward(i));
+			const push = P.map((_, i): Vec => (rows[rowOf[i]].kind === 'round' ? outward(i) : [0, 0, 0]));
 			push.forEach((o, i) => {
 				for (let k = 0; k < 3; k++) P[i][k] += o[k] * 0.055;
 			});

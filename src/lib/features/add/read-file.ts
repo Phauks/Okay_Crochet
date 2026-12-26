@@ -3,19 +3,22 @@
  * split into its columns, and then each column is read on its own by Tesseract. A PDF that holds
  * real text gives it straight up; a scanned one is read like a photo.
  */
-import { cut, evenLight, level, type Picture } from '#lib/core/reading/even-light.ts';
+import { cut, evenLight, level, scaled, type Picture } from '#lib/core/reading/even-light.ts';
 import { mend } from '#lib/core/crochet/mend.ts';
 import {
 	blockLines,
 	blocks,
 	onlyOnce,
+	onThePage,
 	pageLines,
 	tiltOf,
 	type Word
 } from '#lib/core/reading/page-lines.ts';
 
+/** Big enough to find the lines on. */
 const LONG_SIDE = 2400;
-const ENLARGE = 1.4;
+/** Big enough to read the smallest print on, enlarged when the photo is smaller. */
+const FULL_SIDE = 3360;
 const LSTM_ONLY = 1;
 /** Fewer letters than this on a PDF page means it's a scan. */
 const SCANNED = 20;
@@ -46,6 +49,23 @@ const jpeg = (canvas: HTMLCanvasElement) =>
 		canvas.toBlob((b) => (b ? done(b) : fail(new Error('No picture'))), 'image/jpeg', 0.8)
 	);
 
+function shrunk(from: HTMLCanvasElement | ImageBitmap, longest: number): HTMLCanvasElement {
+	const scale = Math.min(1, longest / Math.max(from.width, from.height));
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.round(from.width * scale);
+	canvas.height = Math.round(from.height * scale);
+	const pen = canvas.getContext('2d', { willReadFrequently: true })!;
+	pen.imageSmoothingQuality = 'high';
+	pen.drawImage(from, 0, 0, canvas.width, canvas.height);
+	return canvas;
+}
+
+function even(canvas: HTMLCanvasElement): Picture {
+	const { width, height } = canvas;
+	const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+	return { data: evenLight(data, width, height), width, height };
+}
+
 async function readCanvas(
 	canvas: HTMLCanvasElement,
 	progress: (share: number) => void
@@ -74,32 +94,28 @@ async function readCanvas(
 							out.push({ text: w.text, ...w.bbox, line, sure: w.confidence });
 						line++;
 					}
-			return { out, sure: data.confidence };
+			return { out };
 		};
 		progress(0.2);
 		const { width, height } = canvas;
-		const page: Picture = {
-			data: evenLight(
-				canvas.getContext('2d')!.getImageData(0, 0, width, height).data,
-				width,
-				height
-			),
-			width,
-			height
-		};
-		const first = await words(page);
-		progress(0.4);
-		const flat = level(page, tiltOf(onlyOnce(first.out)), ENLARGE);
+		const small = shrunk(canvas, LONG_SIDE);
+		const first = await words(even(small));
+		progress(0.35);
+		const tilt = scaled(tiltOf(onlyOnce(onThePage(first.out))), width / small.width);
+		const flat = level(even(canvas), tilt, FULL_SIDE / Math.max(width, height));
 		const second = await words(flat);
-		progress(0.7);
+		progress(0.6);
 		await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
 		const lines: string[] = [];
-		const found = blocks(second.out);
+		const found = blocks(onThePage(second.out));
+		const sures: number[] = [];
 		for (const [i, block] of found.entries()) {
-			lines.push(...blockLines((await words(cut(flat, block))).out, mend));
-			progress(0.7 + (0.3 * (i + 1)) / found.length);
+			const { out } = await words(cut(flat, block));
+			lines.push(...blockLines(out, mend));
+			sures.push(...out.flatMap((w) => (/\w{2}/.test(w.text) ? [w.sure ?? 0] : [])));
+			progress(0.6 + (0.4 * (i + 1)) / found.length);
 		}
-		return { lines, sure: second.sure };
+		return { lines, sure: sures.reduce((a, b) => a + b, 0) / Math.max(1, sures.length) };
 	} finally {
 		await worker.terminate();
 	}
@@ -107,16 +123,10 @@ async function readCanvas(
 
 async function readPhoto(photo: Blob, progress: (share: number) => void): Promise<ReadFile> {
 	const bitmap = await createImageBitmap(photo);
-	const scale = Math.min(1, LONG_SIDE / Math.max(bitmap.width, bitmap.height));
-	const canvas = document.createElement('canvas');
-	canvas.width = Math.round(bitmap.width * scale);
-	canvas.height = Math.round(bitmap.height * scale);
-	canvas
-		.getContext('2d', { willReadFrequently: true })!
-		.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+	const canvas = shrunk(bitmap, FULL_SIDE);
 	bitmap.close();
 	const { lines, sure } = await readCanvas(canvas, progress);
-	return { text: lines.join('\n'), picture: await jpeg(canvas), sure };
+	return { text: lines.join('\n'), picture: await jpeg(shrunk(canvas, LONG_SIDE)), sure };
 }
 
 async function readPdf(file: Blob, progress: (share: number) => void): Promise<ReadFile> {
@@ -171,7 +181,34 @@ async function readPdf(file: Blob, progress: (share: number) => void): Promise<R
 	}
 }
 
-export function readFile(file: File, progress: (share: number) => void): Promise<ReadFile> {
+/** Several photos of one pattern, such as the front and back of a sheet, read as one. */
+export async function readFiles(
+	files: readonly File[],
+	progress: (share: number) => void
+): Promise<ReadFile> {
+	const read: ReadFile[] = [];
+	for (const [i, file] of files.entries())
+		read.push(await readFile(file, (s) => progress((i + s) / files.length)));
+	if (read.length === 1) return read[0];
+	const pages = await Promise.all(read.map((r) => createImageBitmap(r.picture)));
+	const sheet = document.createElement('canvas');
+	sheet.width = Math.max(...pages.map((p) => p.width));
+	sheet.height = pages.reduce((sum, p) => sum + p.height, 0);
+	const pen = sheet.getContext('2d')!;
+	let y = 0;
+	for (const p of pages) {
+		pen.drawImage(p, 0, y);
+		y += p.height;
+		p.close();
+	}
+	return {
+		text: read.map((r) => r.text).join('\n\n'),
+		picture: await jpeg(sheet),
+		sure: Math.min(...read.map((r) => r.sure))
+	};
+}
+
+function readFile(file: File, progress: (share: number) => void): Promise<ReadFile> {
 	return file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
 		? readPdf(file, progress)
 		: readPhoto(file, progress);

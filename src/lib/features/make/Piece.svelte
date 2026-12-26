@@ -22,14 +22,25 @@
 		made,
 		follow,
 		marks,
+		yarn: yarnHex,
 		takeOver
-	}: { shape: Shape; made: number; follow: boolean; marks: boolean; takeOver: () => void } =
-		$props();
+	}: {
+		shape: Shape;
+		yarn: string;
+		made: number;
+		follow: boolean;
+		marks: boolean;
+		takeOver: () => void;
+	} = $props();
 
 	const { renderer, size, invalidate } = useThrelte();
-	const YARN = new Color('#e0402c');
-	const ROW = new Color('#f5705c');
-	const NEXT = new Color('#1f3fd6');
+	// svelte-ignore state_referenced_locally
+	const YARN = new Color(yarnHex);
+	/** The row being worked is a little lighter, or darker where the yarn is already pale. */
+	const pale = YARN.getHSL({ h: 0, s: 0, l: 0 }).l > 0.7;
+	const ROW = YARN.clone().offsetHSL(0, 0, pale ? -0.1 : 0.1);
+	const blue = YARN.b > YARN.r * 1.5 && YARN.b > YARN.g;
+	const NEXT = new Color(blue ? '#ffd23e' : '#1f3fd6');
 	const MORE = new Color('#ffb400');
 	const FEWER = new Color('#7a2bd1');
 
@@ -86,12 +97,12 @@
 
 	const camera = new PerspectiveCamera(35, 1, 0.1, 400);
 	// svelte-ignore state_referenced_locally
-	const far = shape.radius * 3.9;
+	const far = Math.max(shape.radius, 4) * 3.9;
 	camera.position.set(far * 0.35, far * 0.62, far * 0.72);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	controls.enableDamping = true;
 	controls.enablePan = false;
-	controls.minDistance = far * 0.36;
+	controls.minDistance = Math.min(far * 0.36, 12);
 	controls.maxDistance = far * 2;
 	controls.addEventListener('start', () => takeOver());
 	$effect(() => () => {
@@ -137,6 +148,10 @@
 	}
 
 	const want = new Vector3();
+	const centre = new Vector3();
+	/** A long, thin piece can't be seen whole while it's made, so the view travels along it. */
+	// svelte-ignore state_referenced_locally
+	const long = !round && shape.radius > 14;
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 	useTask((dt) => {
 		const s = stitches[Math.min(made, stitches.length - 1)];
@@ -167,8 +182,13 @@
 				want.add(new Vector3(0, round ? 0.42 : 0, round ? 0 : 0.6));
 			}
 			want.normalize().multiplyScalar(camera.position.length() || far);
+			const whole = !long || made >= stitches.length;
+			centre.copy(whole ? new Vector3() : top);
+			controls.target.lerp(centre, ease);
+			if (long) want.setLength(whole ? far : 30).add(controls.target);
 			const length = want.length();
-			camera.position.lerp(want, still ? 1 : 1 - Math.exp(-dt * 1.6)).setLength(length);
+			camera.position.lerp(want, still ? 1 : 1 - Math.exp(-dt * 1.6));
+			if (!long) camera.position.setLength(length);
 		}
 		lamp.position.copy(camera.position);
 		controls.update();

@@ -25,18 +25,35 @@ interface Placed extends Word {
 const OVER = 0.6;
 /** A column gap is at least this many text heights wide. */
 const GUTTER = 1.3;
+/** Two words of one line are never this many text heights apart, so a row with less than this at the gap runs across. */
+const SPACE = 0.7;
+/** A column is at least this many text heights wide; anything narrower is the end of its neighbour's lines. */
+const COLUMN = 7;
 /** Rows that must show the gap before it counts as one. */
 const MIN_ROWS = 3;
 
 const median = (n: number[]) => n.toSorted((a, b) => a - b)[Math.floor(n.length / 2)] ?? 0;
 
-/** How a page's lines slope: a + b·y, since tilt changes down a photographed page. */
+/** How a page's lines slope. A page curls and folds, so the slope is known at several heights. */
 export interface Tilt {
-	a: number;
-	b: number;
+	/** From the top down. */
+	knots: { y: number; slope: number }[];
 	/** The x where a line's height is measured. */
 	middle: number;
 }
+
+/** The slope at one height, eased between the heights where it's known. */
+export function slopeAt({ knots }: Tilt, y: number): number {
+	const next = knots.findIndex((k) => k.y > y);
+	if (next < 0) return knots.at(-1)?.slope ?? 0;
+	if (next === 0) return knots[0].slope;
+	const a = knots[next - 1];
+	const b = knots[next];
+	return a.slope + ((b.slope - a.slope) * (y - a.y)) / (b.y - a.y);
+}
+
+/** Lines this many text heights away still have a say in the slope. */
+const REACH = 6;
 
 export function tiltOf(words: readonly Word[]): Tilt {
 	const lines = Map.groupBy(words, (w) => w.line);
@@ -56,33 +73,67 @@ export function tiltOf(words: readonly Word[]): Tilt {
 			weight: Math.sqrt(spread)
 		});
 	}
-	let a = 0;
-	let b = 0;
-	if (samples.length) {
-		const typical = median(samples.map((s) => s.slope));
-		const kept = samples.filter((s) => Math.abs(s.slope - typical) < 0.06);
-		const W = kept.reduce((s, k) => s + k.weight, 0) || 1;
-		const my = kept.reduce((s, k) => s + k.y * k.weight, 0) / W;
-		const ms = kept.reduce((s, k) => s + k.slope * k.weight, 0) / W;
-		const vy = kept.reduce((s, k) => s + k.weight * (k.y - my) ** 2, 0);
-		b =
-			kept.length > 3 && vy
-				? kept.reduce((s, k) => s + k.weight * (k.y - my) * (k.slope - ms), 0) / vy
-				: 0;
-		a = ms - b * my;
-	}
 	const middle = !words.length
 		? 0
 		: (Math.min(...words.map((w) => w.x0)) + Math.max(...words.map((w) => w.x1))) / 2;
-	return { a, b, middle };
+	const typical = median(samples.map((s) => s.slope));
+	const kept = samples
+		.filter((s) => Math.abs(s.slope - typical) < 0.12)
+		.toSorted((a, b) => a.y - b.y);
+	const knots: Tilt['knots'] = [];
+	for (const { y } of kept) {
+		if (knots.length && y - knots.at(-1)!.y < h * 2) continue;
+		const near = kept
+			.map((s) => ({ ...s, pull: s.weight * Math.exp(-(((s.y - y) / (h * REACH)) ** 2)) }))
+			.filter((s) => s.pull > s.weight * 0.02);
+		const local = median(near.map((s) => s.slope));
+		const agree = near.filter((s) => Math.abs(s.slope - local) < 0.03);
+		const total = agree.reduce((sum, s) => sum + s.pull, 0);
+		knots.push({ y, slope: agree.reduce((sum, s) => sum + s.slope * s.pull, 0) / total });
+	}
+	return { knots, middle };
+}
+
+/**
+ * Leaves out what was "read" in the cloth or table around a photographed page. Real print comes in
+ * lines the reader is sure of; anything beyond where those lines reach is dropped.
+ */
+export function onThePage(words: readonly Word[]): Word[] {
+	const sureOf = (w: Word) => (w.sure ?? 100) >= 80 && /[a-z]{2}|\d/i.test(w.text);
+	const typical = median(words.filter(sureOf).map((w) => w.y1 - w.y0));
+	const print = [...Map.groupBy(words, (w) => w.line).values()].flatMap((line) => {
+		const good = line.filter((w) => sureOf(w) && w.y1 - w.y0 < typical * 2);
+		if (good.length < 4 || good.length < line.length * 0.5) return [];
+		return [
+			{
+				y: median(good.map((w) => (w.y0 + w.y1) / 2)),
+				x0: Math.min(...good.map((w) => w.x0)),
+				x1: Math.max(...good.map((w) => w.x1))
+			}
+		];
+	});
+	if (print.length < 3) return [...words];
+	const h = typical;
+	return words.filter((w) => {
+		const height = w.y1 - w.y0;
+		if (height > h * 3 || height < h * 0.2) return false;
+		const y = (w.y0 + w.y1) / 2;
+		const x = (w.x0 + w.x1) / 2;
+		const beside = print.filter((p) => Math.abs(p.y - y) < h * 10);
+		if (!beside.some((p) => Math.abs(p.y - y) < h * 6)) return false;
+		// The second furthest line sets each edge, so one stray reading can't move it.
+		const starts = beside.map((p) => p.x0).toSorted((a, b) => a - b);
+		const ends = beside.map((p) => p.x1).toSorted((a, b) => b - a);
+		return x > (starts[1] ?? starts[0]) - h * 2 && x < (ends[1] ?? ends[0]) + h * 5;
+	});
 }
 
 function flatten(words: readonly Word[]): Placed[] {
 	const h = median(words.map((w) => w.y1 - w.y0));
-	const { a, b, middle } = tiltOf(words);
+	const tilt = tiltOf(words);
 	return words.map((w) => {
 		const y = (w.y0 + w.y1) / 2;
-		return { ...w, h, y: y - (a + b * y) * ((w.x0 + w.x1) / 2 - middle) };
+		return { ...w, h, y: y - slopeAt(tilt, y) * ((w.x0 + w.x1) / 2 - tilt.middle) };
 	});
 }
 
@@ -120,12 +171,19 @@ function gutterOf(rows: readonly Placed[][]): Gutter | undefined {
 			let room = 0;
 			let lefts = 0;
 			let rights = 0;
+			const wide: [number[], number[]] = [[], []];
 			for (const row of rows) {
 				const g = at(row[0].y);
 				const l = row.filter((w) => (w.x0 + w.x1) / 2 < g).at(-1);
 				const r = row.find((w) => (w.x0 + w.x1) / 2 >= g);
-				if (l) lefts++;
-				if (r) rights++;
+				if (l) {
+					lefts++;
+					wide[0].push(l.x1 - row[0].x0);
+				}
+				if (r) {
+					rights++;
+					wide[1].push(row.at(-1)!.x1 - r.x0);
+				}
 				const gapL = l ? g - l.x1 : Infinity;
 				const gapR = r ? r.x0 - g : Infinity;
 				if (gapL < 0 || gapR < 0 || (l && r && gapL + gapR < h * GUTTER)) crossed++;
@@ -135,6 +193,7 @@ function gutterOf(rows: readonly Placed[][]): Gutter | undefined {
 				}
 			}
 			if (split < MIN_ROWS || Math.min(lefts, rights) < MIN_ROWS) continue;
+			if (wide.some((n) => median(n) < h * COLUMN)) continue;
 			const score = split * 2 - crossed * 1.5 + room * 0.5;
 			if (split > crossed * 0.6 && score > (best?.score ?? 0)) best = { at, score };
 		}
@@ -166,7 +225,7 @@ function blocksOf(words: readonly Placed[], depth = 0): Placed[][] {
 		const b = row.filter((w) => (w.x0 + w.x1) / 2 >= g);
 		const over =
 			row.some((w) => w.x0 < g && w.x1 > g) ||
-			(a.length && b.length && b[0].x0 - a.at(-1)!.x1 < row[0].h * GUTTER);
+			(a.length && b.length && b[0].x0 - a.at(-1)!.x1 < row[0].h * SPACE);
 		if (over) {
 			endColumns();
 			across.push(...row);
@@ -186,6 +245,7 @@ export interface Block {
 	y0: number;
 	x1: number;
 	y1: number;
+	textHeight: number;
 	/** What belongs to other blocks but falls inside this one's box, to be painted out. */
 	others: Word[];
 }
@@ -198,16 +258,16 @@ export function blocks(words: readonly Word[]): Block[] {
 	return all.map((own) => {
 		const pad = own[0].h * 0.6;
 		const box = {
-			x0: Math.min(...own.map((w) => w.x0)) - pad,
+			x0: Math.min(...own.map((w) => w.x0)) - pad * 3,
 			y0: Math.min(...own.map((w) => w.y0)) - pad,
-			x1: Math.max(...own.map((w) => w.x1)) + pad,
+			x1: Math.max(...own.map((w) => w.x1)) + pad * 3,
 			y1: Math.max(...own.map((w) => w.y1)) + pad
 		};
 		const others = all
 			.filter((b) => b !== own)
 			.flat()
 			.filter((w) => w.x1 > box.x0 && w.x0 < box.x1 && w.y1 > box.y0 && w.y0 < box.y1);
-		return { ...box, others };
+		return { ...box, textHeight: own[0].h, others };
 	});
 }
 
@@ -240,7 +300,8 @@ export type Mend = (line: string) => string;
 const linesOf = (words: readonly Placed[], mend: Mend) =>
 	rowsOf(words)
 		.map((r) => mend(r.map((w) => w.text).join(' ')))
-		.filter(Boolean);
+		// One or two characters alone on a line are specks, not print.
+		.filter((l) => l.length > 2);
 
 /** A whole page's words as lines, in reading order. */
 export function pageLines(words: readonly Word[], mend: Mend): string[] {
@@ -248,8 +309,21 @@ export function pageLines(words: readonly Word[], mend: Mend): string[] {
 	return real.length ? blocksOf(flatten(real)).flatMap((b) => linesOf(b, mend)) : [];
 }
 
-/** One block's words as lines. */
+/**
+ * One block's words as lines. A faint "sc" or "=" with words either side of it is print; the same
+ * thing at the end of a line, or on its own, is a speck.
+ */
 export function blockLines(words: readonly Word[], mend: Mend): string[] {
-	const real = onlyOnce(words);
-	return real.length ? linesOf(flatten(real), mend) : [];
+	const sure = new Set(onlyOnce(words));
+	if (!sure.size) return [];
+	const lines = Map.groupBy(words, (w) => w.line);
+	const kept = [...lines.values()].flatMap((line) => {
+		const first = line.findIndex((w) => sure.has(w));
+		const last = line.findLastIndex((w) => sure.has(w));
+		return line.filter(
+			(w, i) =>
+				sure.has(w) || (i > first && i < last && /^(?:[a-z]{1,2}|[=–—-]{1,2})$/i.test(w.text))
+		);
+	});
+	return linesOf(flatten(kept), mend);
 }

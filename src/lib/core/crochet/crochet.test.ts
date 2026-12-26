@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sayLine } from './english.ts';
+import { sayBefore, sayLine, sayPart } from './english.ts';
 import { layOut } from './shape.ts';
 import { parseLine, parsePattern } from './parse.ts';
 import { workPart } from './work.ts';
@@ -51,6 +51,104 @@ describe('reading', () => {
 		const [part] = counts(COASTER_UK, 'UK');
 		expect(part.problems).toEqual([]);
 		expect(part.counts).toEqual([12, 24, 36, 48]);
+	});
+});
+
+/** Made up for these tests, in the way printed toy kits are written. */
+const KIT = `ABBREVIATIONS:
+CA = dark green yarn
+rnd(s) = round(s)
+Note: Ch 1, join each round with a sl st to the beg sc.
+BODY:
+Rnd 1 (RS): With CA, ch 4, join with a sl st to beg ch to form
+a ring. Ch 1, 5 sc in ring; join – 5 sts.
+Rnd 2: Ch 1, [sc in next st (inc made), inc] 2 times, inc in last st; join – 8 sts
+smudge of print
+Rnd 3: Ch 1, sc in next 3 sts [dec] 2 times, sc in next st; join – 6 sts.
+Fasten off, leaving a tail.
+SHELL:
+Rnd 1 (RS): With CB, ch 6, 2 sc in 2nd ch from hook, sc in next 3 ch, 4 sc in
+last ch; turn and work in remaining loops on opposite side of beg ch,
+sc in next 3 loops, 2 sc in next (beg sc); join – 14 sts.
+Rnd 2: Ch 1, sc in each st around; join – 14 sts.
+EYES (MAKE 2):
+Rnd 1: With CB, ch 2, 7 sc in 2nd ch from hook; join – 7 sts.
+FEET (MAKE FOUR):
+Row 1: With CA, ch 5, sl st in 2nd ch from hook and next 3 ch; ch 4, sl st in 2nd ch from hook and next 2 ch; join.
+BELT:
+Row 1: ch 21, sc in 2nd ch from hook and in each ch across; turn – 20 sts.
+ASSEMBLY:
+• Sew the Shell to
+the Body.
+• Sew on the Feet.
+FINISHED CARE INSTRUCTIONS:
+Wipe clean.`;
+
+describe('a printed toy kit', () => {
+	const kit = parsePattern(KIT);
+	it('reads every part, and each copy of it', () => {
+		expect(kit.parts.map(sayPart)).toEqual([
+			'Body',
+			'Shell',
+			'Eyes 1 of 2',
+			'Eyes 2 of 2',
+			'Feet 1 of 4',
+			'Feet 2 of 4',
+			'Feet 3 of 4',
+			'Feet 4 of 4',
+			'Belt'
+		]);
+		expect(kit.finishing).toEqual(['Sew the Shell to the Body.', 'Sew on the Feet.']);
+		expect(kit.notes).toHaveLength(1);
+		expect(kit.parts[0].lines[0].yarn).toEqual({ code: 'CA', colour: 'dark green' });
+	});
+	it('works rings, ovals, single-chain starts and lengths of chain', () => {
+		const all = counts(KIT);
+		expect(all.flatMap((p) => p.problems)).toEqual([]);
+		expect([0, 1, 2, 4, 8].map((i) => all[i].counts)).toEqual([
+			[5, 8, 6],
+			[6, 14, 14],
+			[7],
+			[5, 4, 4, 3],
+			[21, 20]
+		]);
+	});
+	it('goes up one side of an oval and back down the other', () => {
+		const { rows } = workPart(kit.parts[1]);
+		expect(rows[1].made.map((m) => m.into[0])).toEqual([1, 1, 2, 3, 4, 5, 5, 5, 5, 4, 3, 2, 1, 1]);
+		const at = layOut(rows).stitches.filter((s) => s.row === 2);
+		const span = (k: 0 | 2) =>
+			Math.max(...at.map((s) => s.top[k])) - Math.min(...at.map((s) => s.top[k]));
+		expect(span(0)).toBeGreaterThan(span(2) * 1.3);
+	});
+	it('says what to do before a round', () => {
+		const { rows } = workPart(kit.parts[0]);
+		expect(sayBefore(kit.parts[0], rows, 0)).toBe(
+			'Use the dark green yarn (CA). Make 4 chains and slip stitch into the first one to form a ring. Make 1 chain to get up to height.'
+		);
+	});
+});
+
+describe('glare', () => {
+	const start = 'Rnd 1: 6 sc in MR (6)\n';
+	it('takes a lost count from the round after it', () => {
+		expect(
+			counts(
+				`${start}Rnd 2: Ch 1, [sc in next 2 sts, inc] 2 times; join 8S 5lG.\nRnd 3: 8 sc (8)`
+			)[0]
+		).toEqual({ counts: [6, 8, 8], problems: [] });
+	});
+	it('flags a lost count nothing confirms', () => {
+		expect(counts(`${start}Rnd 2: Ch 1, [sc in next 2 sts, inc] 2 times, jo.`)[0].problems).toEqual(
+			['The printed count is too faint to read. This works out to 8 stitches.']
+		);
+	});
+	it('flags one unreadable round without losing the rest', () => {
+		expect(
+			counts(
+				`${start}Rnd 2: Ch 1, 2 x%# around; join - 12 sts.\nRnd 3: sc in each st around (12)`
+			)[0]
+		).toEqual({ counts: [6, 12, 12], problems: ['I couldn\'t read "2 x%# around".'] });
 	});
 });
 

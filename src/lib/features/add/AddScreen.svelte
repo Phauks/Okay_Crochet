@@ -20,14 +20,17 @@
 	}
 
 	async function pick(e: Event & { currentTarget: HTMLInputElement }) {
-		const file = e.currentTarget.files?.[0];
+		// Camera names count up, so this puts the front of a sheet before its back.
+		const files = [...(e.currentTarget.files ?? [])].sort((a, b) =>
+			a.name.localeCompare(b.name, undefined, { numeric: true })
+		);
 		e.currentTarget.value = '';
-		if (!file) return;
+		if (!files.length) return;
 		failed = '';
 		share = 0;
 		try {
-			const { readFile } = await import('./read-file.ts');
-			const { text, picture, sure } = await readFile(file, (s) => (share = s));
+			const { readFiles } = await import('./read-file.ts');
+			const { text, picture, sure } = await readFiles(files, (s) => (share = s));
 			if (text.trim()) await open({ text, sure, terms }, picture);
 			else failed = "I couldn't find any text in that. Try a closer, sharper photo.";
 		} catch (error) {
@@ -64,16 +67,20 @@
 				<button aria-pressed={terms === 'UK'} onclick={() => (terms = 'UK')}>UK terms</button>
 			</div>
 			<label class="file" aria-disabled={share >= 0}>
-				{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose a photo or PDF'}
+				{share >= 0 ? `Reading it, ${Math.round(share * 100)}%` : 'Choose photos or a PDF'}
 				<input
 					id="file"
 					type="file"
+					multiple
 					accept="image/*,application/pdf"
 					disabled={share >= 0}
 					onchange={pick}
 				/>
 			</label>
-			<p role="status">{failed || "It's read on this device and never uploaded."}</p>
+			<p role="status">
+				{failed ||
+					"It's read on this device and never uploaded. Choose every page of the pattern at once."}
+			</p>
 			<h3>Or paste the text</h3>
 			<textarea
 				id="paste"
