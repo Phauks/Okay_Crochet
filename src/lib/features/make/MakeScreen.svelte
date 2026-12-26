@@ -12,6 +12,7 @@
 		TOGETHER
 	} from '#lib/core/crochet/english.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
+	import { saysTotal, setOut } from '#lib/core/crochet/set-out.ts';
 	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
 	import { shadeName } from '#lib/core/crochet/yarn.ts';
 	import { howFar, nameOfStep, stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
@@ -32,6 +33,7 @@
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
 	import Piece from './Piece.svelte';
+	import SetOut from './SetOut.svelte';
 	import { stayAwake } from './stay-awake.ts';
 
 	let {
@@ -362,6 +364,7 @@
 				{#each steps as s, i (i)}
 					<li>
 						{#if i === on}
+							{const blocks = $derived(short ? undefined : setOut(making.lines[s.line], terms))}
 							<article bind:this={card} aria-current="step">
 								{#each s.notes as l (l)}<p class="note">{sayOf(l)}</p>{/each}
 								<header>
@@ -369,10 +372,16 @@
 									<span>
 										{s.of > 1
 											? `${s.nth} of ${s.of} the same`
-											: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
+											: blocks && saysTotal(blocks)
+												? ''
+												: `${s.count} ${s.count === 1 ? 'stitch' : 'stitches'}`}
 									</span>
 								</header>
-								<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
+								{#if blocks}
+									<SetOut {blocks} />
+								{:else}
+									<p class="said">{s.of > 1 ? sayOf(s.line) : saidOf(s)}</p>
+								{/if}
 								{#each s.after as l (l)}<p class="note">{sayOf(l)}</p>{/each}
 								{#if i === steps.length - 1 && !s.after.length && !making.lines[s.line].notes.length}
 									<p class="soft">{sayAfter(making, rows)}</p>
