@@ -94,7 +94,7 @@
 		font-weight: 600;
 		text-decoration: none;
 	}
-	a[aria-disabled] {
+	a[aria-disabled]:not([aria-current]) {
 		opacity: 0.4;
 	}
 	a:focus-visible {

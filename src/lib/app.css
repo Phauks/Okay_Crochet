@@ -11,7 +11,9 @@
 	--bar: calc(3.75rem + var(--foot));
 	--side: env(safe-area-inset-left, 0px);
 	--head: env(safe-area-inset-top, 0px);
-	--tall: calc(100dvh - var(--bar) - var(--head));
+	--tall: calc(100dvh - var(--bar) - var(--head) - var(--trail));
+	/* The bar that says where you are, on pages under a main one. */
+	--trail: 0rem;
 	color-scheme: light dark;
 	--stage: light-dark(#f9c9cf, #45152a);
 	--ground: light-dark(#fff, #210c16);
@@ -34,6 +36,10 @@
 	:root[data-narrow] {
 		--side: calc(4.5rem + env(safe-area-inset-left, 0px));
 	}
+}
+/* Room for the trail, wherever there is one. */
+:root:has(nav.trail) {
+	--trail: 2.75rem;
 }
 /* Scrollbars in the app's own colors, everywhere something scrolls. */
 :root {

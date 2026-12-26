@@ -49,7 +49,7 @@ test('renames and deletes a pattern', async ({ page }) => {
 	await paste(page, BEAR);
 	await page.getByLabel('Pattern name').fill('Bear for Sam');
 	await page.getByLabel('Pattern name').blur();
-	await page.getByRole('link', { name: 'Patterns', exact: true }).click();
+	await page.getByRole('link', { name: 'Back to Patterns' }).click();
 	await page.getByRole('link', { name: /Bear for Sam/ }).click();
 	await page.getByRole('button', { name: 'Delete this pattern' }).click();
 	await page.getByRole('button', { name: 'Delete it' }).click();
@@ -220,7 +220,7 @@ test('one press is one round, and looking around never loses your place', async 
 	await expect(title).toHaveText('Round 2');
 
 	// Choosing a step from the whole pattern looks too, until you say you're there.
-	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('link', { name: /^Back to / }).click();
 	await page.getByRole('button', { name: /^Rounds 4 to 6:/ }).click();
 	await expect(title).toHaveText('Round 4');
 	await expect(home).toBeVisible();
@@ -260,7 +260,7 @@ test('keeps the screen on while making', async ({ page }) => {
 	expect(await held()).toEqual([]);
 	await page.getByRole('button', { name: 'Create' }).click();
 	await expect.poll(held).toEqual(['screen']);
-	await page.getByRole('link', { name: 'Whole pattern' }).click();
+	await page.getByRole('link', { name: /^Back to / }).click();
 	await expect.poll(held).toEqual(['screen', 'released']);
 });
 
@@ -288,7 +288,7 @@ test('keeps the piece on screen while the steps scroll', async ({ page }) => {
 /** The parts are listed down the side of a wide screen, and behind a button on a phone. */
 async function openPart(page: Page, name: string) {
 	await expect(page).toHaveURL(/make$/);
-	await expect(page.getByRole('link', { name: 'Whole pattern' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^Back to / })).toBeVisible();
 	const button = page.getByRole('button', { name: /All parts$/ });
 	if (await button.isVisible()) await button.click();
 	await page.locator('.part').filter({ hasText: name }).first().click();

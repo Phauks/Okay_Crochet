@@ -74,7 +74,6 @@
 			<Turn {entry} {saved} chosen={words} fill part={part?.at} label={part?.name} />
 		{/if}
 		<div class="over">
-			<a class="button" href="/">All patterns</a>
 			{#if photo && facts.stitches}
 				<button onclick={() => (chosen = looking === 'photo' ? 'piece' : 'photo')}>
 					{looking === 'photo' ? 'Show the piece' : 'Show the photo'}
@@ -144,7 +143,7 @@
 		position: absolute;
 		inset: 0.75rem 0.75rem auto;
 		display: flex;
-		justify-content: space-between;
+		justify-content: end;
 		pointer-events: none;
 	}
 	.over > * {
