@@ -11,6 +11,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 - **Making works like a music player.** Play shows a round being made and the skip buttons, slider and list look around. One press says a round is done, because hands are full of yarn in between. The screen stays on.
 - **Parts come together in 3D**, one finishing step at a time, in the places the pattern's words give. It says when to put the stuffing in, before the opening gets small.
 - **Patterns in several sizes** ask which one you're making. The instructions, counts, yarn and 3D piece follow, and so do choices such as "Option 1" and "Option 2".
+- **A gauge check** compares a swatch you've measured with the pattern's, says whether it'll come out too big or small, and gives each part's size in your own stitches.
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
 - **Any yarn can be any color**, for the whole pattern, one part, or from any round on, whatever the pattern says. The choice is kept beside the pattern's words, never in them.
 - **Plain English or abbreviations**, switched anywhere. Both are worked out from the same data.
@@ -24,6 +25,7 @@ src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
   crochet/               everything that knows crochet
     parse.ts             written instructions to data (US and UK terms)
     sizes.ts             settles a pattern written for several sizes or options for the ones chosen
+    gauge.ts             reads a pattern's gauge and compares a swatch with it
     work.ts              works each stitch and checks the counts
     english.ts           data to plain English
     shape.ts             where every stitch sits in 3D

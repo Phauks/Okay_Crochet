@@ -7,6 +7,8 @@
 	import { yarnColour } from '#lib/core/crochet/yarn.ts';
 	import type { Entry } from '#lib/core/library/entry.ts';
 	import type { ReadPattern } from '../library/read-pattern.ts';
+	import type { Swatch } from '#lib/core/library/swatch.ts';
+	import Gauge from './Gauge.svelte';
 	import { wording } from '../wording/wording.svelte.ts';
 
 	let {
@@ -15,7 +17,9 @@
 		chosen,
 		entry,
 		read,
-		terms
+		terms,
+		swatch,
+		measured
 	}: {
 		colors?: Snippet;
 		chosen?: Record<string, string>;
@@ -23,6 +27,8 @@
 		entry?: Entry;
 		read: ReadPattern;
 		terms: Terms;
+		swatch?: Swatch;
+		measured: (now: Swatch | undefined) => void;
 	} = $props();
 
 	/** Gauge, yarn, hook and measurements as the pattern gives them, for the size chosen. */
@@ -54,6 +60,9 @@
 	<ul class="needs">
 		{#each entry.needs as need (need)}<li>{need}</li>{/each}
 	</ul>
+{/if}
+{#if facts.stitches}
+	<Gauge {read} {terms} size={entry?.size} {swatch} {measured} />
 {/if}
 {#if colors && facts.stitches}{@render colors()}{/if}
 {#if facts.yarns.length}

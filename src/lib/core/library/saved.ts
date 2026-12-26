@@ -4,6 +4,7 @@
  * match them. `craft` says which reader the words need; crochet is the only one so far.
  */
 import { tidyColors, type Colors } from './colors.ts';
+import { tidySwatch, type Swatch } from './swatch.ts';
 
 export const FORMAT = 1;
 export type Craft = 'crochet';
@@ -44,6 +45,8 @@ export interface SavedPattern extends Choices {
 	from?: string;
 	/** Yarn colors chosen instead of the pattern's. */
 	colors?: Colors;
+	/** The swatch measured for it, with the yarn and hook it's being made in. */
+	swatch?: Swatch;
 }
 
 /** A category as typed, tidied, or an empty string. */
@@ -104,6 +107,7 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 		return undefined;
 	if (terms !== 'US' && terms !== 'UK') return undefined;
 	const colors = tidyColors(p.colors);
+	const swatch = tidySwatch(p.swatch);
 	return {
 		format: FORMAT,
 		id,
@@ -125,6 +129,7 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 		}),
 		...(typeof p.from === 'string' && p.from && { from: p.from }),
 		...readChoices(p),
-		...(colors && { colors })
+		...(colors && { colors }),
+		...(swatch && { swatch })
 	};
 }

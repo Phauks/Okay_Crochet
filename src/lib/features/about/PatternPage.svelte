@@ -5,6 +5,7 @@
 	import { factsOf } from '#lib/core/crochet/facts.ts';
 	import type { Entry } from '#lib/core/library/entry.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
+	import type { Swatch } from '#lib/core/library/swatch.ts';
 	import Turn from '../finished/Turn.svelte';
 	import { lessonsOf } from '../library/cards.ts';
 	import type { ReadPattern } from '../library/read-pattern.ts';
@@ -24,6 +25,8 @@
 		first = 'overview',
 		top,
 		colors,
+		swatch,
+		measured,
 		after,
 		foot,
 		...shown
@@ -39,6 +42,9 @@
 		top: Snippet;
 		/** Choosing the yarn's colors, among the materials. */
 		colors?: Snippet;
+		/** The swatch measured for it, and what to do with a new one. */
+		swatch?: Swatch;
+		measured: (now: Swatch | undefined) => void;
 		/** What comes after whichever tab is open. */
 		after?: Snippet;
 		foot: Snippet;
@@ -88,7 +94,16 @@
 			{#if tab === 'overview'}
 				<Overview {facts} {read} {entry} />
 			{:else if tab === 'needs'}
-				<Needs {facts} {entry} {colors} chosen={saved?.colors?.yarns} {read} terms={words.terms} />
+				<Needs
+					{facts}
+					{entry}
+					{colors}
+					chosen={saved?.colors?.yarns}
+					{read}
+					terms={words.terms}
+					{swatch}
+					{measured}
+				/>
 			{:else if tab === 'steps'}
 				<Steps {read} {facts} {on} terms={words.terms} {...shown} />
 			{:else}
