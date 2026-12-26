@@ -27,13 +27,14 @@
 	import { printedYarns, rowColors, withRows, withYarnEverywhere } from '../colors/my-colors.ts';
 	import PickColor from '../colors/PickColor.svelte';
 	import EditLine from '../edit/EditLine.svelte';
+	import SetOut from '../instructions/SetOut.svelte';
+	import SetOutShort from '../instructions/SetOutShort.svelte';
 	import { library } from '../library/library.svelte.ts';
 	import StitchButtons from '../learn/StitchButtons.svelte';
 	import Parts from '../parts/Parts.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
 	import Piece from './Piece.svelte';
-	import SetOut from './SetOut.svelte';
 	import { stayAwake } from './stay-awake.ts';
 
 	let {
@@ -487,7 +488,13 @@
 								onclick={() => lookAt(i)}
 							>
 								<b>{s.kind === 'chain' ? 'Ch' : s.number}</b>
-								<span class="words">{saidOf(s)}</span>
+								{#if short}
+									<span class="words">{saidOf(s)}</span>
+								{:else}
+									<SetOutShort
+										blocks={setOut(making.lines[s.line], terms).filter((b) => !('is' in b))}
+									/>
+								{/if}
 								<span class={{ mine: i === mine && !done }}>
 									{i === mine && !done ? 'My place' : past(i) ? 'Done' : s.count}
 								</span>
