@@ -13,3 +13,4 @@
 - On the Making screen one press is one round (Trevor, 2026-12-26). Your place moves only with "done", "I'm here" or stitch by stitch on your own round. Playing, skipping, the slider and the list only look.
 - Change a pattern's words only through `changed` in `library/read-pattern.ts`, which keeps your place in every part. What `short.ts` writes, `parse.ts` must read back as the same thing.
 - The library (`core/crochet/catalogue`) holds only patterns written for this app, with `source` saying so. Anyone else's is a link with plain facts, never its words or photos. After changing one, run `npm run pictures` and look at the result.
+- Moving between parts is `features/parts/Parts.svelte`, and how to make a stitch is `features/learn/StitchButtons.svelte`, which opens over the screen you're on. Use them wherever parts or stitches are named; never send someone away from what they're making to look up a stitch (Trevor, 2026-12-26).

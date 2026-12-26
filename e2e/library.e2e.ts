@@ -26,6 +26,8 @@ test('every pattern on offer has a picture that loads, or says where its photo i
 }) => {
 	await page.goto('/');
 	const ready = page.getByRole('region', { name: 'Ready to make' });
+	// Counting doesn't wait, so wait for the list first.
+	await expect(ready.getByRole('listitem').first()).toBeVisible();
 	const made = await ready
 		.getByRole('img')
 		.evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A player for a piece: play shows a round being made, and one press says you've made it.
 	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { Canvas } from '@threlte/core';
 	import {
 		HOW_TO,
@@ -12,14 +13,18 @@
 	} from '#lib/core/crochet/english.ts';
 	import { sayNote } from '#lib/core/crochet/exact.ts';
 	import { STITCH_NAMES } from '#lib/core/crochet/stitch-names.ts';
-	import { stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
+	import { howFar, nameOfStep, stepAt, stepsOf, type OneStep } from '#lib/core/crochet/steps.ts';
 	import { yarnColour } from '#lib/core/crochet/yarn.ts';
 	import type { Pattern } from '#lib/core/crochet/pattern.ts';
+	import { LESSONS } from '#lib/core/crochet/lessons.ts';
 	import { layOut } from '#lib/core/crochet/shape.ts';
 	import { shortBefore, shortStitch } from '#lib/core/crochet/short.ts';
+	import { lessonsIn } from '#lib/core/crochet/stitches-in.ts';
 	import type { Worked } from '#lib/core/crochet/work.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import EditLine from '../edit/EditLine.svelte';
+	import StitchButtons from '../learn/StitchButtons.svelte';
+	import Parts from '../parts/Parts.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
 	import Piece from './Piece.svelte';
@@ -60,7 +65,6 @@
 
 	/** Showing how the parts go together, rather than this part. */
 	let sewing = $state(false);
-	let names = $state<HTMLElement>();
 	let info = $state<HTMLElement>();
 	let card = $state<HTMLElement>();
 	let playing = $state(false);
@@ -105,9 +109,36 @@
 	const after = $derived(worked.findIndex((w, i) => i > part && w.rows.length > 0));
 	const name = $derived(sayPart(making));
 
+	/** Every part and how far along it is, with putting them together last. */
+	const many = $derived(pattern.parts.length > 1 || pattern.finishing.length > 0);
+	const roomy = new MediaQuery('min-width: 75rem');
+	const allSteps = $derived(pattern.parts.map((p, i) => stepsOf(p, worked[i].rows)));
+	const parts = $derived([
+		...pattern.parts.map((p, i) => ({
+			name: sayPart(p),
+			...howFar(allSteps[i], i === part ? now : (saved?.places[i] ?? 0)),
+			off: !worked[i].rows.length
+		})),
+		...(pattern.finishing.length
+			? [
+					{
+						name: 'Put it together',
+						status: `${pattern.finishing.length} ${pattern.finishing.length === 1 ? 'step' : 'steps'}`
+					}
+				]
+			: [])
+	]);
+	function goTo(i: number) {
+		rest();
+		sewing = i === pattern.parts.length;
+		if (!sewing && i !== part) choose(i);
+	}
+	/** How to make the stitches in the step on screen. */
+	const lessons = $derived(
+		lessonsIn([making.lines[step.line]]).flatMap((id) => LESSONS.find((l) => l.id === id) ?? [])
+	);
+
 	const past = (i: number) => i < mine || done;
-	const nameOf = (s: OneStep) =>
-		s.kind === 'chain' ? 'Starting chain' : `${s.kind === 'round' ? 'Round' : 'Row'} ${s.number}`;
 	const sayOf = (l: number) =>
 		sayIn(
 			wording.is,
@@ -135,7 +166,7 @@
 				? onward.charAt(0).toUpperCase() + onward.slice(1)
 				: 'All done'
 			: mine < steps.length - 1
-				? `${nameOf(step)} done`
+				? `${nameOfStep(step)} done`
 				: `${name} done${onward ? `, ${onward}` : ''}`
 	);
 
@@ -152,14 +183,6 @@
 			Math.max(40, Math.min(400, 5000 / step.count))
 		);
 		return () => clearInterval(timer);
-	});
-
-	// With many parts, the one being made may be off the end of the row of names.
-	$effect(() => {
-		void sewing;
-		names
-			?.querySelector('[aria-pressed="true"]')
-			?.scrollIntoView({ block: 'nearest', inline: 'center' });
 	});
 
 	// The step on screen opens at the top of the list, as the song playing does.
@@ -230,7 +253,20 @@
 
 <svelte:window onkeydown={keys} />
 
-<main class={{ sewing }}>
+{#snippet every(side: boolean)}
+	<Parts
+		rows={parts}
+		on={sewing ? pattern.parts.length : part}
+		choose={goTo}
+		title={saved ? `Parts of ${saved.name}` : 'Parts'}
+		{side}
+	/>
+{/snippet}
+
+<main class={{ sewing, sided: many && roomy.current }}>
+	{#if many && roomy.current}
+		<div class="side">{@render every(true)}</div>
+	{/if}
 	<div class="stage">
 		<Canvas>
 			<Piece
@@ -247,24 +283,7 @@
 			<a class="button" href={back.href} aria-label={back.label}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
 			</a>
-			{#if pattern.parts.length > 1 || pattern.finishing.length}
-				<div class="parts" bind:this={names}>
-					{#each pattern.parts as p, i (i)}
-						<button
-							aria-pressed={i === part && !sewing}
-							disabled={!worked[i].rows.length}
-							onclick={() => ((sewing = false), i !== part && choose(i))}
-						>
-							{sayPart(p)}
-						</button>
-					{/each}
-					{#if pattern.finishing.length}
-						<button aria-pressed={sewing} onclick={() => (rest(), (sewing = true))}>
-							Put it together
-						</button>
-					{/if}
-				</div>
-			{/if}
+			{#if many && !roomy.current}<div class="parts">{@render every(false)}</div>{/if}
 		</div>
 		<div class="view">
 			{#if !open && !sewing && (playing || into > 0)}<p>{count}</p>{/if}
@@ -289,7 +308,7 @@
 							<article bind:this={card} aria-current="step">
 								{#each s.notes as l (l)}<p class="note">{sayOf(l)}</p>{/each}
 								<header>
-									<h1>{nameOf(s)}</h1>
+									<h1>{nameOfStep(s)}</h1>
 									<span>
 										{s.of > 1
 											? `${s.nth} of ${s.of} the same`
@@ -302,6 +321,12 @@
 									<p class="soft">{sayAfter(making, rows)}</p>
 								{/if}
 								<p class="soft">Pattern: {making.lines[s.line].source}</p>
+								{#if lessons.length}
+									<div class="learn">
+										<p class="soft">Show me how to make a stitch</p>
+										<StitchButtons {lessons} opened={() => (playing = false)} />
+									</div>
+								{/if}
 								<div class="row">
 									<button aria-expanded={open} onclick={unfold}>
 										{open ? 'Hide the stitches' : 'Stitch by stitch'}
@@ -375,7 +400,7 @@
 						{:else}
 							<button
 								class={{ step: true, past: past(i) }}
-								aria-label="{nameOf(s)}: {saidOf(s)}"
+								aria-label="{nameOfStep(s)}: {saidOf(s)}"
 								onclick={() => lookAt(i)}
 							>
 								<b>{s.kind === 'chain' ? 'Ch' : s.number}</b>
@@ -402,7 +427,7 @@
 				<input
 					type="range"
 					aria-label="Step"
-					aria-valuetext={nameOf(step)}
+					aria-valuetext={nameOfStep(step)}
 					min="0"
 					max={steps.length - 1}
 					value={on}
@@ -412,7 +437,9 @@
 			</div>
 			<div class="ends">
 				<span>
-					{step.kind === 'chain' ? 'Starting chain' : `${nameOf(step)} of ${steps.at(-1)!.number}`}
+					{step.kind === 'chain'
+						? 'Starting chain'
+						: `${nameOfStep(step)} of ${steps.at(-1)!.number}`}
 				</span>
 				<span>
 					{on === steps.length - 1 ? 'The last one' : `${steps.length - 1 - on} to go after this`}
@@ -427,7 +454,7 @@
 					</button>
 					<button
 						class="play"
-						aria-label={playing ? 'Pause' : `Watch ${nameOf(step).toLowerCase()}`}
+						aria-label={playing ? 'Pause' : `Watch ${nameOfStep(step).toLowerCase()}`}
 						onclick={play}
 					>
 						<svg class="solid" viewBox="0 0 24 24" aria-hidden="true">
@@ -447,7 +474,7 @@
 				<div class="press">
 					{#if away}
 						<button class="main" onclick={home}>
-							Back to {done ? 'the end' : nameOf(steps[mine]).toLowerCase()}
+							Back to {done ? 'the end' : nameOfStep(steps[mine]).toLowerCase()}
 						</button>
 						<button onclick={() => go(step.start)}>I'm here</button>
 					{:else}
@@ -505,13 +532,11 @@
 		pointer-events: auto;
 	}
 	.view button,
-	.top a,
-	.parts button {
+	.top a {
 		flex: none;
 		padding-inline: 0.85rem;
 	}
 	.view button:not([aria-pressed='true']),
-	.parts button:not([aria-pressed='true']),
 	.top a {
 		background: var(--ground);
 	}
@@ -522,16 +547,21 @@
 	.marks {
 		margin-left: auto;
 	}
-	.parts {
-		display: flex;
-		gap: 0.5rem;
-		overflow-x: auto;
-		scrollbar-width: none;
-		border-radius: 0.75rem;
-		touch-action: pan-x;
+	.side {
+		grid-row: 1 / -1;
+		border-right: 2px solid var(--raised);
 	}
-	.parts button:focus-visible {
-		outline-offset: -3px;
+	.side > :global(nav) {
+		height: 100%;
+	}
+	.learn {
+		margin-top: 0.75rem;
+	}
+	.learn > :global(.stitches button) {
+		background: var(--ground);
+	}
+	.learn p {
+		margin-bottom: 0.35rem;
 	}
 	svg {
 		display: block;
@@ -826,6 +856,11 @@
 		}
 		.stage {
 			grid-row: 1 / -1;
+		}
+	}
+	@media (min-width: 75rem) {
+		.sided {
+			grid-template-columns: 13rem 1.1fr 1fr;
 		}
 	}
 </style>
