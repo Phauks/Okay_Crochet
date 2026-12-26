@@ -8,12 +8,9 @@ export const toChoose = ({ sizes, options }: Pick<Pattern, 'sizes' | 'options'>)
 			? 'Choose an option first'
 			: undefined;
 
-/** What was chosen, such as "Size M, Folded brim", or an empty string. */
-export const choiceWords = ({ sizes, options }: Pick<Pattern, 'sizes' | 'options'>) =>
-	[
-		sizes?.chosen &&
-			(/\bsize\b/i.test(sizes.names[sizes.on]) ? '' : 'Size ') + sizes.names[sizes.on],
-		...options.map((o) => o.chosen && o.names[o.on])
-	]
-		.filter(Boolean)
-		.join(', ');
+/** Brings the choices into view, for a button that can't do anything until they're made. */
+export function showChoices() {
+	const picker = document.getElementById('choices');
+	picker?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+	picker?.focus({ preventScroll: true });
+}

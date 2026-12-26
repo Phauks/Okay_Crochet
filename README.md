@@ -9,6 +9,7 @@ SvelteKit as a static app, Svelte 5, TypeScript, Threlte and Three.js, on one Cl
 - **A library to search**, with favorites and categories of your own. Its patterns were written for this app. Every pattern shows its finished piece, drawn from its own stitches.
 - **The camera checks each photo** for blur, glare, darkness and distance before it's read, on the device.
 - **Making works like a music player.** Play shows a round being made and the skip buttons, slider and list look around. One press says a round is done, because hands are full of yarn in between. The screen stays on.
+- **Patterns in several sizes** ask which one you're making. The instructions, counts, yarn and 3D piece follow, and so do choices such as "Option 1" and "Option 2".
 - **Any line can be changed at any time**, even mid-piece. The counts, the words, the 3D piece and your place follow. The words as they first arrived are kept.
 - **Any yarn can be any color**, for the whole pattern, one part, or from any round on, whatever the pattern says. The choice is kept beside the pattern's words, never in them.
 - **Plain English or abbreviations**, switched anywhere. Both are worked out from the same data.
@@ -21,6 +22,7 @@ src/lib/core/            pure TypeScript, no Svelte or DOM (ESLint enforces it)
   library/               a saved pattern, your colors for it, and searching
   crochet/               everything that knows crochet
     parse.ts             written instructions to data (US and UK terms)
+    sizes.ts             settles a pattern written for several sizes or options for the ones chosen
     work.ts              works each stitch and checks the counts
     english.ts           data to plain English
     shape.ts             where every stitch sits in 3D

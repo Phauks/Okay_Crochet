@@ -433,7 +433,7 @@ export function settle(
 		if (!of) return { text, at: i };
 		const { skip, unclear, text: now } = settleLine(text, of, on);
 		return {
-			text: SIZES.test(text) && !ONLY.test(text) ? text : now,
+			text: i === named ? text : now,
 			at: i,
 			...(skip && { gone: true }),
 			...(unclear && WORKED.test(text) && { unclear })

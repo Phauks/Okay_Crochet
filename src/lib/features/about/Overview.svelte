@@ -1,17 +1,29 @@
 <script lang="ts">
 	import type { Facts } from '#lib/core/crochet/facts.ts';
+	import type { Sizes } from '#lib/core/crochet/sizes.ts';
 	import type { Entry } from '#lib/core/library/entry.ts';
 	import { each, many } from './say.ts';
 	import { open } from './tabs.ts';
 
-	let { facts, entry, finishing }: { facts: Facts; entry?: Entry; finishing: number } = $props();
+	let {
+		facts,
+		entry,
+		finishing,
+		sizes
+	}: { facts: Facts; entry?: Entry; finishing: number; sizes?: Sizes } = $props();
+
+	const size = $derived(
+		sizes?.chosen
+			? [sizes.names[sizes.on], sizes.fits.at(sizes.on)].filter(Boolean).join(', ')
+			: entry?.size
+	);
 
 	const round = $derived(facts.parts.some((p) => p.rounds));
 	const flat = $derived(facts.parts.some((p) => p.rows));
 	const quick = $derived(
 		[
 			['Level', entry?.level],
-			['Size', entry?.size],
+			['Size', size],
 			['Pieces to make', facts.pieces],
 			['Stitches in all', facts.stitches.toLocaleString('en-US')],
 			['Yarn colors', facts.yarns.length || undefined],

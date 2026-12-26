@@ -18,6 +18,8 @@
 	import PatternPage from '../about/PatternPage.svelte';
 	import { open } from '../about/tabs.ts';
 	import YarnColors from '../colors/YarnColors.svelte';
+	import { showChoices, toChoose } from '../sizes/choosing.ts';
+	import Picker from '../sizes/Picker.svelte';
 	import TermsNote from '../terms/TermsNote.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
@@ -83,6 +85,10 @@
 		e.preventDefault();
 		e.currentTarget.blur();
 	}
+	/** A finishing step as printed, with every size in it, without its bullet. */
+	const wholeStep = (at: number) =>
+		pattern.printed[pattern.finishingAt[at]].replace(/^[•*·°-]\s*/, '');
+	const first = $derived(toChoose(pattern));
 	const canStart = $derived(worked.some((w) => w.rows.length > 0));
 	/** Straight to one line, to look at. Your place stays where it was. */
 	function jump(part: number, line: number) {
@@ -92,7 +98,9 @@
 	}
 	/** The pattern's own words are already the abbreviations, so showing them again says nothing. */
 	const already = (line: Line, rows: MadeRow[]) =>
-		wording.is === 'short' && short(line, rows).toLowerCase() === line.source.toLowerCase();
+		!line.printed &&
+		wording.is === 'short' &&
+		short(line, rows).toLowerCase() === line.source.toLowerCase();
 	const short = (line: Line, rows: readonly MadeRow[]) => sayIn('short', line, rows, terms);
 	const keep = () =>
 		saveFile(
@@ -142,6 +150,11 @@
 			<Heart {saved} words />
 			<button onclick={() => (sorting = true)}>Categories</button>
 		</div>
+		<Picker
+			{pattern}
+			options={saved.options}
+			choose={(to) => library.change(saved.id, changed(saved, to))}
+		/>
 		{#if !offered}
 			<h1>{status}</h1>
 			<TermsNote {saved} />
@@ -163,10 +176,11 @@
 		<li class={{ bad: problem }}>
 			<textarea
 				rows="1"
-				value={line.source}
+				value={line.printed ?? line.source}
 				aria-label="Pattern line"
 				onkeydown={oneLine}
-				onchange={(e) => correct({ part, line: at }, line.source, e.currentTarget.value)}
+				onchange={(e) =>
+					correct({ part, line: at }, line.printed ?? line.source, e.currentTarget.value)}
 			></textarea>
 			{#if problem}<p class="problem">{problem.text}</p>
 			{:else if worked[part].rows.length}
@@ -175,7 +189,7 @@
 					aria-label={wording.is === 'plain' ? sayLine(line, terms) : undefined}
 					onclick={() => jump(part, at)}
 				>
-					{#if already(line, rows) || (line.kind === 'note' && wording.is === 'short')}
+					{#if already(line, rows) || (line.kind === 'note' && !line.printed && wording.is === 'short')}
 						Go to this step
 					{:else}
 						<Said {line} {rows} {terms} />
@@ -188,12 +202,12 @@
 		<li>
 			<textarea
 				rows="1"
-				value={step}
+				value={wholeStep(at)}
 				aria-label="Finishing step"
 				onkeydown={oneLine}
-				onchange={(e) => correct({ step: at }, step, e.currentTarget.value)}></textarea>
-			{#if wording.is === 'plain' && sayNote(step, terms) !== step}
-				<p>{sayNote(step, terms)}</p>
+				onchange={(e) => correct({ step: at }, wholeStep(at), e.currentTarget.value)}></textarea>
+			{const said = $derived(wording.is === 'short' ? step : sayNote(step, terms))}
+			{#if said !== wholeStep(at)}<p>{said}</p>
 			{/if}
 		</li>
 	{/snippet}
@@ -216,8 +230,12 @@
 		{#if wrong || !offered}
 			<button disabled={!wrong} onclick={show}>Show me</button>
 		{/if}
-		<button class="main" disabled={!canStart} onclick={() => begin(saved)}>
-			{wrong && !made ? 'Start anyway' : beginning(saved)}
+		<button
+			class="main"
+			disabled={!canStart}
+			onclick={() => (first ? showChoices() : begin(saved))}
+		>
+			{first ?? (wrong && !made ? 'Start anyway' : beginning(saved))}
 		</button>
 	{/snippet}
 </PatternPage>

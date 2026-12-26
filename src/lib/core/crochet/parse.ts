@@ -514,10 +514,7 @@ const AMOUNT =
 	/^[•*·-]\s*\S|\d\s*(?:[([][\d\s,;/.–-]+[)\]]\s*)*(?:"|yards?\b|yds?\b|m\b|g\b|grams?\b|oz\b|skeins?\b|balls?\b|mm\b|cm\b|in(?:ch(?:es)?)?\b|st(?:itche)?s\b)/i;
 
 /** What's printed ahead of the first round about gauge, yarn, hook and size, by its place. */
-function aboutIn(
-	rows: readonly { text: string; at: number }[],
-	printed: readonly string[]
-): Map<number, About> {
+function aboutIn(rows: readonly { text: string; at: number }[]): Map<number, About> {
 	const out = new Map<number, About>();
 	let kind: About['kind'] | undefined;
 	for (const { text: whole, at } of rows) {
@@ -533,16 +530,11 @@ function aboutIn(
 		const alone = starts && /^\W*[^:\d]{0,24}:?$/.test(text);
 		/** "For the striped version:", in a list of what's needed. */
 		const under = kind === 'needs' && /^(?:for|or|if)\b[^:]{3,60}:$/i.test(text);
-		if (!starts && !under && !AMOUNT.test(text)) kind = undefined;
+		if (!starts && !under && !AMOUNT.test(text) && !text.match(YARN)) kind = undefined;
 		kind = starts ?? kind;
 		// Yarn colors have a list of their own.
 		if (!kind || alone || text.match(YARN)) continue;
-		out.set(at, {
-			kind,
-			text: text.replace(/^[•*·]\s*/, ''),
-			at,
-			...(whole !== printed[at] && { printed: printed[at] })
-		});
+		out.set(at, { kind, text: text.replace(/^[•*·]\s*/, ''), at });
 	}
 	return out;
 }
@@ -572,10 +564,7 @@ export function parsePattern(text: string, terms: Terms = 'US', choices: Choices
 		sizes,
 		options
 	} = settle(printed, choices, (s) => titled(s) && !HEAD.test(s) && !/^(?:ch|chain)\b/i.test(s));
-	const about = aboutIn(
-		settled.filter((r) => r.at !== sizes?.at),
-		printed
-	);
+	const about = aboutIn(settled.filter((r) => r.at !== sizes?.at));
 	const rows = settled.map((r) => r.text);
 	const lines = settled.map((r): Line => {
 		const line = parseLine(r.text, terms);

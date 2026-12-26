@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { changed, readPattern, withLine } from '../../features/library/read-pattern.ts';
-import { newSaved } from '../library/saved.ts';
-import { parsePattern } from './parse.ts';
-import { settleLine } from './sizes.ts';
-import { workPart } from './work.ts';
+import { changed, readPattern, withLine } from '../library/read-pattern.ts';
+import { newSaved } from '#lib/core/library/saved.ts';
+import { parsePattern } from '#lib/core/crochet/parse.ts';
+import { settleLine } from '#lib/core/crochet/sizes.ts';
+import { workPart } from '#lib/core/crochet/work.ts';
 
 const line = (text: string, of: number, on: number) => settleLine(text, of, on).text;
 
@@ -111,6 +111,15 @@ describe('a pattern in several sizes', () => {
 		]);
 		expect(pattern.finishing).toEqual(['Sew 4 buttons on.']);
 		expect(worked[1].rows[0].made).toHaveLength(14);
+	});
+	it('settles measurements and yarn amounts listed under a heading or beside the colors', () => {
+		const text = `Sizes: S (M, L)\nFinished size around: 16 (18, 21) inches\nYarn:\nA = yellow yarn\nFor the striped one:\n85 (110, 160) yards of medium yarn\n\nHat:\n${ROUNDS}`;
+		const { about } = parsePattern(text, 'US', { size: 'M' });
+		expect(about.map((a) => a.text)).toEqual([
+			'Finished size around: 18 inches',
+			'For the striped one:',
+			'110 yards of medium yarn'
+		]);
 	});
 	it('gives the option chosen, and only that one', () => {
 		expect(read('L').pattern.options).toEqual([

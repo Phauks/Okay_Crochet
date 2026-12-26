@@ -7,19 +7,19 @@
 
 	let {
 		pattern,
-		chosen,
+		options: chosen,
 		choose
 	}: {
 		pattern: Pick<Pattern, 'sizes' | 'options'>;
-		chosen: Choices;
+		/** The options chosen so far. */
+		options: Choices['options'];
 		choose: (to: Choices) => void;
 	} = $props();
 
 	const uid = $props.id();
 	const { sizes, options } = $derived(pattern);
 	const pickSize = (size: string) => choose({ size });
-	const pickOption = (c: Choice, name: string) =>
-		choose({ options: { ...chosen.options, [c.key]: name } });
+	const pickOption = (c: Choice, name: string) => choose({ options: { ...chosen, [c.key]: name } });
 </script>
 
 {#snippet group(
