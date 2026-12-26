@@ -14,6 +14,7 @@ const rowsOf = (text: string, terms: Terms = 'US') =>
 const meaning = (l: Line) => ({
 	...l,
 	source: '',
+	at: undefined,
 	notes: [],
 	stated: 0,
 	faint: undefined,

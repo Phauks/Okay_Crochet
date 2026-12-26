@@ -205,6 +205,20 @@ test('a how-to shows one stitch being made first, a step at a time', async ({ pa
 	await expect(one).toBeHidden();
 });
 
+test("a how-to colors the one stitch along the yarn's path", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/learn/double-crochet');
+	const path = page.getByRole('button', { name: 'Yarn path' });
+	await path.click();
+	await expect(path).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByText('First yarn')).toBeInViewport({ ratio: 1 });
+	// Beside the steps, not on a row of its own, which would leave less room for the stitch.
+	const next = await page.getByRole('button', { name: 'Next step' }).boundingBox();
+	expect((await path.boundingBox())!.y).toBeCloseTo(next!.y, 0);
+	await path.click();
+	await expect(page.getByText('First yarn')).toBeHidden();
+});
+
 test('one stitch plays through by itself, once', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await page.goto('/learn/slip-stitch');

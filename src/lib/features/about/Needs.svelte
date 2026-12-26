@@ -25,9 +25,13 @@
 		terms: Terms;
 	} = $props();
 
+	/** Gauge, yarn, hook and measurements as the pattern gives them, for the size chosen. */
+	const about = $derived(read.pattern.about);
 	const notes = $derived(read.pattern.notes);
 	/** The hook the pattern asks for. Without one, a common size stands in until another is picked. */
-	const asked = $derived(hookIn([...(entry?.needs ?? []), ...notes]));
+	const asked = $derived(
+		hookIn([...about.map(({ text }) => text), ...(entry?.needs ?? []), ...notes])
+	);
 	let picked = $state<number>();
 	const hook = $derived(picked ?? asked ?? USUAL_HOOK);
 	const sizes = $derived([...new Set([...HOOKS, hook])].sort((a, b) => a - b));
@@ -37,6 +41,14 @@
 	const share = (n: number) => Math.max(1, Math.round((n / facts.stitches) * 100));
 </script>
 
+{#if about.length}
+	<h2>What the pattern asks for</h2>
+	<ul class="needs">
+		{#each about as { text, at } (at)}
+			<li>{wording.is === 'short' ? text : sayNote(text, terms)}</li>
+		{/each}
+	</ul>
+{/if}
 {#if entry?.needs}
 	<h2>Have ready</h2>
 	<ul class="needs">
@@ -81,7 +93,7 @@
 		<p>{wording.is === 'short' ? note : sayNote(note, terms)}</p>
 	{/each}
 {/if}
-{#if !entry?.needs && !facts.yarns.length && !notes.length}
+{#if !entry?.needs && !about.length && !facts.yarns.length && !notes.length}
 	<p>The pattern doesn't say. Check the original for the yarn and hook.</p>
 {/if}
 

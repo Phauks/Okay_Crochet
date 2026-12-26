@@ -3,7 +3,10 @@
 	import { T, useTask, useThrelte } from '@threlte/core';
 	import {
 		CatmullRomCurve3,
+		Color,
 		DirectionalLight,
+		Float32BufferAttribute,
+		Matrix4,
 		Mesh,
 		MeshStandardMaterial,
 		Object3D,
@@ -17,36 +20,76 @@
 	import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 	import { AIM, type OneStitch, type Point } from '#lib/core/crochet/one-stitch.ts';
 	import { PLAIN_YARN } from '#lib/core/crochet/yarn.ts';
+	import { hookShape } from '../make/hook.ts';
+	import { WARMTH } from '../make/yarn-mesh.ts';
 
 	let {
 		stitch,
 		at,
 		follow,
+		thread,
 		takeOver
 	}: {
 		stitch: OneStitch;
 		/** Which moment to show, and how far on to the next one, as one number. */
 		at: number;
 		follow: boolean;
+		/** Colors the yarn from the first of it to the newest. */
+		thread: boolean;
 		takeOver: () => void;
 	} = $props();
 
 	const { renderer, size, invalidate } = useThrelte();
 	const THICK = 0.115;
-	const yarn = new MeshStandardMaterial({ color: PLAIN_YARN, roughness: 0.85 });
+	const yarn = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
 	/** What's already made is paler, so the yarn on the move stands out. */
 	const done = new MeshStandardMaterial({
 		color: '#f1c3b2',
 		roughness: 0.9
 	});
 
-	const tube = (points: Vector3[], closed = false, along = points.length * 6) => {
+	const tube = (
+		points: Vector3[],
+		closed = false,
+		along = points.length * 6,
+		/** For yarn on the move: how much of it, from 0 to 1, comes before a place along its points. */
+		part?: (point: number) => number
+	) => {
 		const path = new CatmullRomCurve3(points, closed, 'centripetal');
 		const parts: BufferGeometry[] = [new TubeGeometry(path, along, THICK, 8, closed)];
+		const last = points.length - 1;
+		// The points keep their places from moment to moment, so each bit of yarn keeps its color.
+		if (part) tint(parts[0], (u) => part(path.getUtoTmapping(u, 0) * last));
 		if (!closed)
-			for (const end of [points[0], points.at(-1)!])
-				parts.push(new SphereGeometry(THICK, 10, 8).translate(end.x, end.y, end.z));
+			for (const [end, i] of [
+				[points[0], 0],
+				[points[last], last]
+			] as const) {
+				const ball = new SphereGeometry(THICK, 10, 8).translate(end.x, end.y, end.z);
+				parts.push(part ? tint(ball, () => part(i)) : ball);
+			}
 		return mergeGeometries(parts)!;
+	};
+	const plain = new Color(PLAIN_YARN);
+	const warmth = WARMTH.map((hex) => new Color(hex));
+	const heat = (part: number) => {
+		const at = Math.min(0.9999, Math.max(0, part)) * (warmth.length - 1);
+		return warmth[Math.floor(at)].clone().lerp(warmth[Math.ceil(at)], at % 1);
+	};
+	/** Colors each corner of a tube by how far along the yarn it is, from 0 to 1. */
+	const tint = (shape: BufferGeometry, part: (along: number) => number) => {
+		const along = shape.getAttribute('uv');
+		let [last, color] = [-1, plain];
+		const colors: number[] = [];
+		for (let i = 0; i < along.count; i++) {
+			const u = along.getX(i);
+			// Corners come in rings, all as far along as each other.
+			if (thread && u !== last) color = heat(part(u));
+			last = u;
+			colors.push(color.r, color.g, color.b);
+		}
+		shape.setAttribute('color', new Float32BufferAttribute(colors, 3));
+		return shape;
 	};
 	const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 	/** The two strands along the top of a stitch, as a closed link. */
@@ -76,8 +119,18 @@
 	const fabric = around.length ? new Mesh(mergeGeometries(around)!, done) : undefined;
 	const strand = new Mesh<BufferGeometry>(undefined, yarn);
 	const ring = new Mesh<BufferGeometry>(undefined, yarn);
+	/** Points at the end that always lead to the ball, and so are always the newest yarn. */
+	const LOOSE = 5;
 	const hook = new Object3D();
-	hook.quaternion.setFromUnitVectors(v(0, 1, 0), new Vector3(...AIM).negate());
+	// Pointing along AIM, with the throat turned to the front and up, where the yarn comes over.
+	const handle = new Vector3(...AIM).negate();
+	const throat = v(-0.6, 0.6, 0.8).normalize();
+	hook.quaternion.setFromRotationMatrix(
+		new Matrix4().makeBasis(throat, handle, throat.clone().cross(handle))
+	);
+	const hooked = hookShape();
+	/** From the end of the hook to its throat. */
+	const HEAD = 0.55;
 
 	/** Where a point is between two moments. */
 	const between = (a: Point, b: Point, t: number) =>
@@ -91,7 +144,8 @@
 		strand.geometry = tube(
 			a.yarn.map((p, n) => between(p, b.yarn[n], t)),
 			false,
-			260
+			260,
+			(point) => point / (a.yarn.length - LOOSE)
 		);
 		hook.position.copy(between(a.tip, b.tip, t));
 		if (a.ring !== undefined) {
@@ -103,7 +157,8 @@
 					return v(Math.sin(turn) * r, Math.cos(turn) * r - r, 0);
 				}),
 				true,
-				72
+				72,
+				() => 0
 			);
 		}
 		invalidate();
@@ -143,6 +198,7 @@
 	$effect(() => () => {
 		controls.dispose();
 		for (const m of [strand, ring, fabric]) m?.geometry.dispose();
+		hooked.dispose();
 		yarn.dispose();
 		done.dispose();
 	});
@@ -155,18 +211,9 @@
 {#if fabric}<T is={fabric} />{/if}
 {#if on === 'ring'}<T is={ring} />{/if}
 <T is={strand} />
-<!-- The hook, drawn from its end back along the handle: a head, a throat cut in it, and the shaft. -->
 <T is={hook}>
-	<T.Mesh position.y={0.02}>
-		<T.SphereGeometry args={[0.17, 16, 12]} />
-		<T.MeshStandardMaterial color="#1f3fd6" roughness={0.3} metalness={0.2} />
-	</T.Mesh>
-	<T.Mesh position.y={0.22}>
-		<T.CylinderGeometry args={[0.1, 0.12, 0.4, 16]} />
-		<T.MeshStandardMaterial color="#1f3fd6" roughness={0.3} metalness={0.2} />
-	</T.Mesh>
-	<T.Mesh position.y={2.6}>
-		<T.CylinderGeometry args={[0.18, 0.17, 4.4, 16]} />
+	<T.Mesh position.y={HEAD}>
+		<T is={hooked} />
 		<T.MeshStandardMaterial color="#1f3fd6" roughness={0.3} metalness={0.2} />
 	</T.Mesh>
 </T>

@@ -1,43 +1,55 @@
 <script lang="ts">
 	// Everything about one of the app's own patterns, to look through before starting it.
 	import type { Entry } from '#lib/core/library/entry.ts';
+	import type { Choices } from '#lib/core/library/saved.ts';
 	import PatternPage from '../about/PatternPage.svelte';
 	import { begin, beginning } from './begin.ts';
 	import Categories from './Categories.svelte';
 	import Heart from './Heart.svelte';
 	import { library } from './library.svelte.ts';
-	import { readPattern } from './read-pattern.ts';
+	import { showChoices, toChoose } from '../sizes/choosing.ts';
+	import Picker from '../sizes/Picker.svelte';
+	import { changed, readPattern } from './read-pattern.ts';
 
 	let { entry }: { entry: Entry } = $props();
 
 	const saved = $derived(library.savedFrom(entry.id));
-	const read = $derived(readPattern(entry));
+	/** Chosen here before it's saved. A saved copy holds its own. */
+	let picked = $state.raw<Choices>({});
+	const { size, options } = $derived<Choices>(saved ?? picked);
+	const read = $derived(readPattern({ ...entry, size, options }));
+	const first = $derived(toChoose(read.pattern));
+	function choose(to: Choices) {
+		if (saved) library.change(saved.id, changed(saved, to));
+		else picked = { ...picked, ...to };
+	}
 	let sorting = $state(false);
 
-	const make = async () => begin(await library.keep(entry));
+	const make = async () => (first ? showChoices() : begin(await library.keep(entry, picked)));
 	/** Choosing categories saves it, so there's something to file. */
 	async function sort() {
-		await library.keep(entry);
+		await library.keep(entry, picked);
 		sorting = true;
 	}
 </script>
 
 <svelte:head><title>{entry.name} · Okay Crochet</title></svelte:head>
 
-<PatternPage words={entry} {read} {entry}>
+<PatternPage words={{ ...entry, size, options }} {read} {entry}>
 	{#snippet top()}
 		<h1>{entry.name}</h1>
 		<p class="what">{entry.what}</p>
 		<div class="row">
-			<button class="save" disabled={!!saved} onclick={() => library.keep(entry)}>
+			<button class="save" disabled={!!saved} onclick={() => library.keep(entry, picked)}>
 				{saved ? 'Saved' : 'Save'}
 			</button>
-			<Heart {saved} {entry} words />
+			<Heart {saved} {entry} {picked} words />
 			<button onclick={sort}>Categories</button>
 		</div>
+		<Picker pattern={read.pattern} {options} {choose} />
 	{/snippet}
 	{#snippet foot()}
-		<button class="main" onclick={make}>{beginning(saved)}</button>
+		<button class="main" onclick={make}>{first ?? beginning(saved)}</button>
 	{/snippet}
 </PatternPage>
 

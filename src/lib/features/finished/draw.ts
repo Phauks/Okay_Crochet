@@ -29,7 +29,7 @@ const MOST_STITCHES = 6000;
 const PROUD = 0.45;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
-export type Words = Pick<SavedPattern, 'text' | 'terms' | 'colors'>;
+export type Words = Pick<SavedPattern, 'text' | 'terms' | 'size' | 'options' | 'colors'>;
 export interface Built {
 	scene: Scene;
 	camera: PerspectiveCamera;
