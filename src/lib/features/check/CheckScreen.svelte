@@ -11,6 +11,7 @@
 	import { fileName, saveFile } from '../library/save-file.ts';
 	import Categories from '../library/Categories.svelte';
 	import Heart from '../library/Heart.svelte';
+	import Turn from '../finished/Turn.svelte';
 	import EditWords from '../edit/EditWords.svelte';
 	import { sayIn, wording } from '../wording/wording.svelte.ts';
 	import WordingSwitch from '../wording/WordingSwitch.svelte';
@@ -21,6 +22,9 @@
 	const { pattern, worked } = $derived(read);
 	const made = $derived(progress(saved, read).made);
 	const terms = $derived(saved.terms);
+
+	/** Whether there's anything to show in 3D. */
+	const some = $derived(worked.some((w) => w.rows.length));
 
 	let picture = $state('');
 	$effect(() => {
@@ -112,9 +116,14 @@
 
 <svelte:head><title>{saved.name} · Okay Crochet</title></svelte:head>
 
-<main class={{ photo: picture }}>
-	{#if picture}
-		<aside><img src={picture} alt="The photographed pattern page this was read from" /></aside>
+<main class={{ beside: some || picture }}>
+	{#if some || picture}
+		<aside>
+			{#if some}<div class="piece"><Turn {saved} /></div>{/if}
+			{#if picture}
+				<img src={picture} alt="The photographed pattern page this was read from" />
+			{/if}
+		</aside>
 	{/if}
 	<div class="lines">
 		<header>
@@ -262,6 +271,16 @@
 	aside {
 		background: var(--stage);
 		padding: 1rem;
+		display: grid;
+		align-content: start;
+		gap: 1rem;
+	}
+	.piece {
+		width: 100%;
+		max-width: min(32rem, 40vh);
+		margin: auto;
+		border-radius: 1.25rem;
+		overflow: hidden;
 	}
 	img {
 		display: block;
@@ -380,15 +399,18 @@
 		gap: 0.5rem;
 	}
 	@media (min-width: 64rem) {
-		main.photo {
+		main.beside {
 			display: grid;
 			grid-template-columns: 5fr 6fr;
 		}
-		main.photo aside {
+		main.beside aside {
 			position: sticky;
 			top: 0;
 			height: var(--tall);
 			overflow-y: auto;
+		}
+		.piece {
+			max-width: min(32rem, 60vh);
 		}
 	}
 </style>
