@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, pushState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { findTerms } from '#lib/core/crochet/terms.ts';
 	import type { SavedPattern } from '#lib/core/library/saved.ts';
 	import { library } from '../library/library.svelte.ts';
 	import Camera from './Camera.svelte';
@@ -11,18 +12,14 @@
 	let link = $state(/https?:\/\/\S+/i.exec(shared)?.[0] ?? '');
 	/** A web page is being fetched. */
 	let fetching = $state(false);
-	let terms = $state<'US' | 'UK'>('US');
 	/** How much of the file is read, or -1 when none is being read. */
 	let share = $state(-1);
 	const busy = $derived(share >= 0 || fetching);
 	let failed = $state('');
 
-	async function open(
-		from: Pick<SavedPattern, 'text' | 'terms'> & Partial<SavedPattern>,
-		picture?: Blob
-	) {
+	async function open(from: Pick<SavedPattern, 'text'> & Partial<SavedPattern>, picture?: Blob) {
 		await library.load();
-		const saved = await library.add(from, picture);
+		const saved = await library.add({ terms: findTerms(from.text) ?? 'US', ...from }, picture);
 		await goto(`/pattern/${saved.id}`);
 	}
 
@@ -44,7 +41,7 @@
 		try {
 			const got = await readLink(link);
 			if ('file' in got) await read([got.file], got.link);
-			else await open({ text: got.text, name: got.name, link: got.link, terms });
+			else await open({ text: got.text, name: got.name, link: got.link });
 		} catch (error) {
 			if (!(error instanceof LinkProblem)) console.error(error);
 			failed = error instanceof LinkProblem ? error.message : "I couldn't open that page.";
@@ -59,7 +56,7 @@
 		try {
 			const { readFiles } = await import('./read-file.ts');
 			const { text, picture, sure } = await readFiles(files, (s) => (share = s));
-			if (text.trim()) await open({ text, sure, terms, link }, picture);
+			if (text.trim()) await open({ text, sure, link }, picture);
 			else failed = "I couldn't find any text in that. Try a closer, sharper photo.";
 		} catch (error) {
 			console.error(error);
@@ -76,10 +73,6 @@
 <main>
 	<h1>Add a pattern</h1>
 	<section>
-		<div class="row">
-			<button aria-pressed={terms === 'US'} onclick={() => (terms = 'US')}>US terms</button>
-			<button aria-pressed={terms === 'UK'} onclick={() => (terms = 'UK')}>UK terms</button>
-		</div>
 		<button class="main camera" disabled={busy} onclick={() => pushState('', { camera: true })}>
 			Take photos
 		</button>
@@ -129,7 +122,7 @@
 			aria-label="Pattern text"
 			placeholder="Rnd 1: 6 sc in MR (6)&#10;Rnd 2: inc x 6 (12)"></textarea>
 		<div class="row last">
-			<button class="main" disabled={!pasted.trim()} onclick={() => open({ text: pasted, terms })}>
+			<button class="main" disabled={!pasted.trim()} onclick={() => open({ text: pasted })}>
 				Read it
 			</button>
 		</div>
