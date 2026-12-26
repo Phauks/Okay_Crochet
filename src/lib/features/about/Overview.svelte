@@ -55,11 +55,9 @@
 	{/if}
 </ol>
 {#if entry}
-	<h2>Where it's from</h2>
+	<h2>Source</h2>
 	<p>{entry.source}</p>
 {/if}
-<h2>The picture</h2>
-<p>Drawn by the app from the pattern's own stitches. It isn't a photo.</p>
 
 <style>
 	dl {

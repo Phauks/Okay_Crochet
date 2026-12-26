@@ -44,7 +44,7 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 		.getByLabel('Pattern text')
 		.fill('Cap\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: (1 sc, inc) x 6 (18)');
 	await page.getByRole('button', { name: 'Read it' }).click();
-	await page.getByRole('button', { name: 'Start making' }).click();
+	await page.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('button', { name: 'Round 1 done' }).click();
 	const nav = page.getByRole('navigation', { name: 'Main' });
 	await nav.getByRole('link', { name: 'Learn' }).click();
@@ -53,9 +53,7 @@ test('the tabs lead everywhere, and back to what you were making', async ({ page
 	await expect(page.getByRole('button', { name: 'Round 2 done' })).toBeVisible();
 	await expect(nav.getByRole('link', { name: 'Making' })).toHaveAttribute('aria-current', 'page');
 	await nav.getByRole('link', { name: 'Patterns' }).click();
-	await expect(
-		page.getByRole('region', { name: 'Saved on this device' }).getByRole('link')
-	).toHaveCount(1);
+	await expect(page.getByRole('region', { name: 'My projects' }).getByRole('link')).toHaveCount(1);
 });
 
 test('Learn is one page: a list, with the chosen how-to beside it', async ({ page }, {
@@ -140,7 +138,7 @@ test.describe('offline', () => {
 			.getByLabel('Pattern text')
 			.fill('Cap\nRnd 1: 6 sc in MR (6)\nRnd 2: inc x 6 (12)\nRnd 3: (1 sc, inc) x 6 (18)');
 		await page.getByRole('button', { name: 'Read it' }).click();
-		await page.getByRole('button', { name: 'Start making' }).click();
+		await page.getByRole('button', { name: 'Create' }).click();
 		await expect(page.getByRole('button', { name: 'Round 1 done' })).toBeVisible();
 	});
 });
