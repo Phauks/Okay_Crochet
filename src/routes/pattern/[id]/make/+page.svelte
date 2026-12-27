@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { library } from '#lib/features/library/library.svelte.ts';
 	import NotHere from '#lib/features/library/NotHere.svelte';
-	import { placed, readPattern } from '#lib/features/library/read-pattern.ts';
+	import { afresh, placed, reached, readPattern } from '#lib/features/library/read-pattern.ts';
 	import MakeScreen from '#lib/features/make/MakeScreen.svelte';
 
 	const id = $derived(page.params.id ?? '');
@@ -19,10 +20,29 @@
 	/** The step being looked at, when it isn't the one you're on. It outlives a change of words. */
 	let look = $state(page.state.look?.step);
 
+	/** Putting it together, rather than making a part. It opens there when that's all that's left. */
+	let sewing = $state<boolean>();
+
+	// Another pattern, straight from this one, starts with its own.
+	let was = untrack(() => id);
+	$effect.pre(() => {
+		if (id === was) return;
+		was = id;
+		look = sewing = undefined;
+	});
+
 	function reach(at: number) {
-		if (!saved) return;
-		const places = placed(saved, saved.part, at);
-		library.change(id, { places, opened: Date.now() });
+		if (saved && read)
+			library.change(id, reached(saved, read, { places: placed(saved, saved.part, at) }));
+	}
+	function sew(sewn: number) {
+		if (saved && read) library.change(id, reached(saved, read, { sewn }));
+	}
+	function again() {
+		if (!read) return;
+		look = undefined;
+		sewing = false;
+		library.change(id, afresh(read));
 	}
 </script>
 
@@ -36,6 +56,9 @@
 			part={saved.part}
 			bind:at={() => saved.places[saved.part] ?? 0, reach}
 			bind:look
+			bind:sewing
+			{sew}
+			{again}
 			choose={(part) => ((look = undefined), library.change(id, { part }))}
 			{saved}
 		/>

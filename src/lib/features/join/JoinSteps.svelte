@@ -14,6 +14,7 @@
 		fillings,
 		terms,
 		on,
+		done,
 		choose
 	}: {
 		pattern: Pattern;
@@ -22,6 +23,8 @@
 		fillings: readonly (Filling | undefined)[];
 		terms: Terms;
 		on: number;
+		/** How many are done. */
+		done: number;
 		choose: (step: number) => void;
 	} = $props();
 
@@ -43,7 +46,10 @@
 	{#each pattern.finishing as text, i (i)}
 		<li>
 			<button aria-current={i === on ? 'step' : undefined} onclick={() => choose(i)}>
-				<b>{i + 1}</b><span>{say(text)}</span>
+				<b>{i + 1}</b><span class={{ past: i < done && i !== on }}>{say(text)}</span>
+				<small class={{ mine: i === done }}>
+					{i < done ? 'Done' : i === done ? 'My place' : ''}
+				</small>
 			</button>
 			{#if i === on && (edge || ready.length || step.notes.length || !step.moves.length)}
 				<div>
@@ -76,7 +82,7 @@
 	button {
 		width: 100%;
 		display: grid;
-		grid-template-columns: 1.6rem minmax(0, 1fr);
+		grid-template-columns: 1.6rem minmax(0, 1fr) 4.4rem;
 		gap: 0.6rem;
 		align-items: baseline;
 		padding: 0.6rem 0.9rem;
@@ -91,6 +97,18 @@
 	}
 	button b {
 		font: 800 1.15rem/1 var(--title);
+	}
+	small {
+		font-size: 0.95rem;
+		color: var(--soft);
+		text-align: end;
+	}
+	.mine {
+		color: var(--now);
+		font-weight: 700;
+	}
+	.past {
+		color: var(--soft);
 	}
 	div {
 		display: grid;

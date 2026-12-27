@@ -19,7 +19,7 @@
 	const say = (yarn: RowYarn) => {
 		const mine = colors?.yarns[yarn.code];
 		const printed = yarn.said ?? (yarn.code ? `yarn ${yarn.code}` : 'the yarn');
-		const code = yarn.said && yarn.code ? ` (${yarn.code})` : '';
+		const code = yarn.said && yarn.code && yarn.said !== yarn.code ? ` (${yarn.code})` : '';
 		const words = mine
 			? `${shadeName(mine) ?? 'your own color'} ${yarn.said ? 'instead of' : 'for'} ${printed}${code}`
 			: `${printed}${code}`;

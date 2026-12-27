@@ -5,6 +5,8 @@
  */
 import type { Choice, Sizes } from './sizes.ts';
 
+/** Of the two loops on top of a stitch, the back one is farther from you. */
+export type Loop = 'back' | 'front';
 export type Stitch = 'ch' | 'slst' | 'sc' | 'hdc' | 'dc' | 'tr';
 
 /** So many stitches begun in one place and drawn together into a bump, which counts as one. */
@@ -47,6 +49,8 @@ export interface Action {
 	run?: Stitch[];
 	/** Only moves along to where the round starts, so it isn't one of its stitches. */
 	travel?: boolean;
+	/** Under only this loop at the top of the stitch below, rather than both. */
+	loop?: Loop;
 	/** With yarn that's joined here, rather than carried from the last stitch. */
 	fresh?: boolean;
 }
@@ -111,8 +115,16 @@ export interface Line {
 	strands?: Strand[];
 	/** The yarn it's made in: the pattern's code for it, and its colour when the pattern says. */
 	yarn?: { code: string; colour?: string };
+	/** The yarn to change to once this is made. */
+	yarnAfter?: Line['yarn'];
 	/** Chains passed over at the start of the first row. */
 	skipFirst: number;
+	/** The stitch those chains count as, when the pattern says they do. */
+	skipCounts?: Stitch;
+	/** Chains made at the very end, for the height of the next row. */
+	chainAfter?: number;
+	/** Only a number, such as "3.", with no word for what it is. */
+	numbered?: true;
 	/** The stitch count the designer printed, when there is one. */
 	stated?: number;
 	/** The count, when it lists each kind of stitch. */
@@ -189,6 +201,10 @@ export interface Made {
 	same?: boolean;
 	/** How many chains stand in for it, at the start of a round. */
 	chains?: number;
+	/** Those chains are ones of the starting chain that were passed over, so they're already made. */
+	passed?: boolean;
+	/** Worked under only this loop. */
+	loop?: Loop;
 	/** A slip stitch that only moves along to where the round starts. */
 	travel?: boolean;
 	/** Made with yarn joined here. */

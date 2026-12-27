@@ -12,6 +12,7 @@
 import { BUNCH_NAMES } from './bunch.ts';
 import type { Made, MadeRow, Pattern, Stitch } from './pattern.ts';
 import type { Worked } from './work.ts';
+import { yarnsOf } from './yarn.ts';
 
 export const LEVELS = [
 	{ name: 'Basic', from: 0 },
@@ -58,9 +59,7 @@ export function difficultyOf({ parts }: Pattern, worked: readonly Worked[]): Dif
 	/** Colors changed partway through a part, which takes more care than a part all in one. */
 	const changes = parts.reduce((n, part, p) => {
 		if ((part.copy?.at ?? 1) > 1) return n;
-		const codes = worked[p].rows.map(
-			(r) => part.lines.slice(0, r.line + 1).findLast((l) => l.yarn)?.yarn?.code
-		);
+		const codes = yarnsOf(part, worked[p].rows).map((y) => y.code);
 		return n + codes.filter((c, i) => i > 0 && c !== codes[i - 1] && codes[i - 1]).length;
 	}, 0);
 	const pieces = worked.filter((w) => w.rows.length).length;
