@@ -76,22 +76,32 @@ export function howToBunch({ kind, of }: Bunch, stitch: Stitch): string[] {
 }
 
 /** How to make one stitch, a step at a time. */
-export const howTo = (m: Made): string[] =>
-	m.chains
-		? HOW_TO.ch
-		: m.bunch
-			? howToBunch(m.bunch, m.stitch)
-			: m.kind !== 'decrease'
-				? HOW_TO[m.stitch]
-				: m.stitch === 'sc'
-					? TOGETHER
-					: TALL_TOGETHER;
+export function howTo(m: Made): string[] {
+	const how = waysTo(m);
+	if (!m.loop) return how;
+	return [
+		`Look at the V on top of the stitch. The ${m.loop} loop is the half ${m.loop === 'back' ? 'farther from' : 'nearer to'} you, and the hook goes under only that one.`,
+		...how.map((h) => h.replace('into the stitch', `under the ${m.loop} loop`))
+	];
+}
+const waysTo = (m: Made): string[] =>
+	m.passed
+		? ["There's nothing to do. The chains you passed over stand up like a stitch."]
+		: m.chains
+			? HOW_TO.ch
+			: m.bunch
+				? howToBunch(m.bunch, m.stitch)
+				: m.kind !== 'decrease'
+					? HOW_TO[m.stitch]
+					: m.stitch === 'sc'
+						? TOGETHER
+						: TALL_TOGETHER;
 
 const some = (n: number, s: Stitch) => `${n} ${STITCH_NAMES[s][n === 1 ? 0 : 1]}`;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const sayYarn = (y: NonNullable<Line['yarn']>) =>
-	y.colour ? `the ${y.colour} yarn (${y.code})` : `yarn ${y.code}`;
+	y.colour ? `the ${y.colour} yarn${y.code === y.colour ? '' : ` (${y.code})`}` : `yarn ${y.code}`;
 
 /** What to do before the first stitch of a row: close the last one, stuff the piece, get up to height. */
 export function sayBefore(part: Part, rows: readonly MadeRow[], r: number): string {
@@ -121,7 +131,16 @@ export function sayBefore(part: Part, rows: readonly MadeRow[], r: number): stri
 		!line.steps.some((s) => 'act' in s && s.act.standsFor)
 	)
 		out.push(`Make ${some(line.turningChain, 'ch')} to get up to height.`);
-	if (row.start === 'chain' && row.kind !== 'chain') out.push('Skip the chain nearest the hook.');
+	const up = last && last.line !== row.line && part.lines[last.line].chainAfter;
+	if (up) out.push(`Make ${some(up, 'ch')} to get up to height, and turn.`);
+	if (last?.line !== row.line && last && part.lines[last.line].yarnAfter)
+		out.push(`Use ${sayYarn(part.lines[last.line].yarnAfter!)}.`);
+	if (row.start === 'chain' && row.kind !== 'chain')
+		out.push(
+			line.skipFirst > 1
+				? `Skip the ${line.skipFirst} chains nearest the hook.`
+				: 'Skip the chain nearest the hook.'
+		);
 	return out.join(' ');
 }
 
@@ -154,6 +173,10 @@ export const sayPart = ({ name, copy }: Pick<Part, 'name' | 'copy'>) => {
 
 /** What to do for one stitch, short enough to read with a hook in hand. */
 export function sayStitch(m: Made, row: MadeRow): string {
+	const said = sayWhere(m, row);
+	return m.loop ? `${said}, under the ${m.loop} loop only` : said;
+}
+function sayWhere(m: Made, row: MadeRow): string {
 	const name = nameOf(m)[0];
 	const again = m.same || (m.share?.at ?? 1) > 1;
 	if (m.kind === 'chain' && m.chain && m.chain.of > 1)
@@ -165,6 +188,7 @@ export function sayStitch(m: Made, row: MadeRow): string {
 		return m.space
 			? `Slip stitch around the next chain-${m.space} space, to move along`
 			: 'Slip stitch into the next one, to move along';
+	if (m.passed) return `The ${m.chains} chains you passed over count as a ${name}`;
 	if (m.chains)
 		return m.kind === 'decrease'
 			? `Chain ${m.chains}, then ${name} in the next stitch. Together they count as 1`

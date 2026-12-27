@@ -276,6 +276,7 @@ function workRow(line: Workable, below: Below): RowWork {
 				...(gap && { gap }),
 				...(act.same && { same: true }),
 				...(act.chains && { chains: act.chains }),
+				...(act.loop && { loop: act.loop }),
 				...(act.travel && { travel: true }),
 				...(act.fresh && { fresh: true })
 			});
@@ -515,7 +516,9 @@ export function workPart(part: Part): Worked {
 			return;
 		}
 		let due =
-			(part.lines.slice(0, index).findLast((l) => l.kind === line.kind && l.to > 0)?.to ?? 0) + 1;
+			(part.lines
+				.slice(0, index)
+				.findLast((l) => (l.kind === line.kind || l.kind === 'chain') && l.to > 0)?.to ?? 0) + 1;
 		while (line.passed?.includes(due)) due++;
 		if (line.kind !== 'chain' && line.from > due) {
 			const word = line.kind === 'round' && !line.word ? 'Round' : 'Row';
@@ -609,6 +612,22 @@ export function workPart(part: Part): Worked {
 					work = again;
 				}
 			}
+			// Tall stitches start past a few chains that stand for one, whether it says so or the count does.
+			const { skipFirst } = use;
+			const [begun] = work.made;
+			const stands =
+				use.skipCounts ??
+				(skipFirst > 1 && begun && counted.stated === work.made.length + 1
+					? begun.stitch
+					: undefined);
+			if (use.start === 'chain' && use.kind === 'row' && skipFirst && stands)
+				work.made.unshift({
+					stitch: stands,
+					into: [skipFirst - 1],
+					kind: 'plain',
+					chains: skipFirst,
+					passed: true
+				});
 			const { made, used, left, short, runOn, named } = work;
 			const turned = use.kind === 'row' && last !== undefined;
 			rows.push({

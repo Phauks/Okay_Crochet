@@ -6,7 +6,7 @@ import { lessonsFor } from '#lib/core/crochet/stitches-in.ts';
 import type { Entry } from '#lib/core/library/entry.ts';
 import type { SavedPattern } from '#lib/core/library/saved.ts';
 import type { Findable } from '#lib/core/library/search.ts';
-import { progress, readPattern } from './read-pattern.ts';
+import { isFinished, progress, readPattern, sewnOf } from './read-pattern.ts';
 
 export interface Card extends Findable {
 	key: string;
@@ -65,21 +65,26 @@ export function savedCard(saved: SavedPattern): Card {
 			note: `On ${siteOf(saved.link)}`,
 			share: 0
 		};
-	const { made, of } = progress(saved, readPattern(saved));
+	const read = readPattern(saved);
+	const { made, of } = progress(saved, read);
+	const over = isFinished(saved, read);
 	return {
 		...base,
 		about: [entry ? aboutEntry(entry) : madeWords(saved), saved.text].join(' '),
-		href: made > 0 && made < of ? `/pattern/${saved.id}/make` : `/pattern/${saved.id}`,
-		note: where(made, of),
-		share: of ? made / of : 0
+		href: made > 0 && !over ? `/pattern/${saved.id}/make` : `/pattern/${saved.id}`,
+		note: over ? 'Finished' : where(made, of, sewnOf(saved, read)),
+		// The bar is only full once it's sewn together too.
+		share: over ? 1 : of ? Math.min(0.97, made / of) : 0
 	};
 }
 
-const where = (made: number, of: number) =>
+const where = (made: number, of: number, sewn: number) =>
 	of === 0
 		? 'Needs a look'
 		: made === 0
 			? 'Not started'
 			: made >= of
-				? 'Finished'
+				? sewn
+					? 'Being put together'
+					: 'Ready to put together'
 				: `${Math.min(99, Math.max(1, Math.round((made / of) * 100)))}% made`;

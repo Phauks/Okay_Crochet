@@ -66,6 +66,35 @@ describe('abbreviations', () => {
 	});
 });
 
+describe('the many ways of writing the same thing, in abbreviations', () => {
+	it.each([
+		'Rnd 2: BLO inc x 6 (12)',
+		'Rnd 3 (BLO): sc in each st around (12)',
+		'Rnd 3: (sc, inc in back loops only) x 6 (18)',
+		'Rnd 3: 3 sc in FLO, sc 9, change to white (12)',
+		'Rnd 3: (hdc, hdc inc) x 6 (18)',
+		'Rnd 3: sc2tog around (6)',
+		'Rnd 3: dc3tog around (4)',
+		'Rnd 1: With grey yarn, 6 sc in magic ring (6)',
+		'Row 1: Ch 21',
+		'Row 1: Dc in 4th ch from hook (first 3 chs count as dc), dc in each ch across. (18 dc)',
+		'Row 13: ch 1, sc 18, ch 1, turn',
+		'Row 3: Ch 1, turn, sc2tog, sc to last 2 sts, sc2tog (18)'
+	])('means the same when read back: %s', (text) => {
+		const line = parseLine(text);
+		expect(line.unread).toBeUndefined();
+		const rows = workPart({ name: '', lines: [line] }).rows;
+		const short = shortLine(line, rows);
+		const same = (l: Line) => ({
+			...meaning(l),
+			yarn: l.yarn?.code,
+			yarnAfter: l.yarnAfter?.code,
+			start: l.kind === 'chain' ? 'chain' : l.start
+		});
+		expect(same(parseLine(short)), short).toEqual(same(line));
+	});
+});
+
 describe('your place after an edit', () => {
 	const R1 = 'Rnd 1: 6 sc in MR (6)\n';
 	const was = rowsOf(`${R1}Rnd 2: inc x 6 (12)\nRnd 3: sc in each st around (12)`);

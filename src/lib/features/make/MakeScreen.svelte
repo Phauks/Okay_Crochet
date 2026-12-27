@@ -43,6 +43,9 @@
 		part,
 		at = $bindable(),
 		look = $bindable(),
+		sewing = $bindable(),
+		sew,
+		again,
 		choose,
 		saved
 	}: {
@@ -53,6 +56,12 @@
 		at: number;
 		/** The step being looked at, when it isn't the one you're on. */
 		look?: number;
+		/** Showing how the parts go together, rather than this part. */
+		sewing?: boolean;
+		/** Keeps how many finishing steps are done. */
+		sew?: (done: number) => void;
+		/** Starts the whole thing over, to make another. */
+		again?: () => void;
 		choose: (part: number) => void;
 		/** The pattern as kept, when its words can be changed from here. */
 		saved?: SavedPattern;
@@ -80,10 +89,20 @@
 	const fillAt =
 		filling && !filling.empty ? steps[filling.step].start + steps[filling.step].count : undefined;
 
-	/** Showing how the parts go together, rather than this part. */
-	let sewing = $state(false);
+	// svelte-ignore state_referenced_locally
+	const endings = pattern.finishing.length;
+	/** Finishing steps done. */
+	const sewn = $derived(Math.min(saved?.sewn ?? 0, endings));
+	/** Whether a part has every stitch made. */
+	const madeUp = (p: number) =>
+		(p === part ? at : (saved?.places[p] ?? 0)) >=
+		worked[p].rows.reduce((sum, r) => sum + r.made.length, 0);
+	// Coming back when only the sewing is left opens there.
+	// svelte-ignore state_referenced_locally
+	sewing ??= !!saved && endings > 0 && worked.every((_, p) => madeUp(p));
 	/** The finishing step on screen, and how many times it has been played again. */
-	let joinAt = $state(0);
+	// svelte-ignore state_referenced_locally
+	let joinAt = $state(Math.min(sewn, Math.max(0, endings - 1)));
 	let runs = $state(0);
 	/** Looking in at the stuffing. */
 	let peek = $state(false);
@@ -133,8 +152,13 @@
 	const repeats = $derived(
 		step.rows.length === 1 && row.made[0].repeat ? (row.made.at(-1)!.repeat?.of ?? 1) : 1
 	);
-	/** The next part with anything to make, or -1 after the last. */
-	const after = $derived(worked.findIndex((w, i) => i > part && w.rows.length > 0));
+	/** The next part that isn't made yet, going back to any that were passed over, or -1. */
+	const after = $derived.by(() => {
+		const left = worked.flatMap((_, i) => (i !== part && !madeUp(i) ? [i] : []));
+		return left.find((i) => i > part) ?? left[0] ?? -1;
+	});
+	/** Nothing is left to do. */
+	const over = $derived(!!saved && done && after < 0 && sewn >= endings);
 	const name = $derived(sayPart(making));
 
 	/** This step's yarn, as the pattern has it and as it's being made. */
@@ -172,7 +196,7 @@
 				? [
 						{
 							words: yarn.code
-								? `Everywhere the pattern uses ${yarn.said ? `${yarn.said} (${yarn.code})` : yarn.code}`
+								? `Everywhere the pattern uses ${yarn.said && yarn.said !== yarn.code ? `${yarn.said} (${yarn.code})` : yarn.code}`
 								: "Everywhere the pattern doesn't name a yarn",
 							colored: (hex: string) => withYarnEverywhere(saved?.colors, printed, yarn, hex)
 						}
@@ -198,7 +222,12 @@
 			? [
 					{
 						name: 'Put it together',
-						status: `${pattern.finishing.length} ${pattern.finishing.length === 1 ? 'step' : 'steps'}`
+						status:
+							sewn >= endings
+								? 'Done'
+								: sewn
+									? `${sewn} of ${endings} done`
+									: `${endings} ${endings === 1 ? 'step' : 'steps'}`
 					}
 				]
 			: [])
@@ -218,6 +247,11 @@
 	function joinTo(i: number) {
 		joinAt = Math.max(0, Math.min(pattern.finishing.length - 1, i));
 		runs++;
+	}
+	/** Says a finishing step is done, or that you're at one. Looking around never does. */
+	function sewTo(count: number) {
+		sew?.(count);
+		if (count < endings) joinTo(count);
 	}
 	function goTo(i: number) {
 		rest();
@@ -248,8 +282,8 @@
 
 	const onward = $derived(
 		after >= 0
-			? `start ${sayPart(pattern.parts[after])}`
-			: pattern.finishing.length
+			? `${saved?.places[after] ? 'go on with' : 'start'} ${sayPart(pattern.parts[after])}`
+			: endings
 				? 'put it together'
 				: ''
 	);
@@ -335,7 +369,11 @@
 		else go(step.start + step.count);
 		if (!over) return;
 		if (after >= 0) choose(after);
-		else if (pattern.finishing.length) sewing = true;
+		else if (endings) openSewing();
+	}
+	function openSewing() {
+		sewing = true;
+		joinAt = Math.min(sewn, endings - 1);
 	}
 	/** One stitch on or back. On your own step that's your place; anywhere else it's only looking. */
 	function stitch(to: number) {
@@ -412,6 +450,18 @@
 	</button>
 {/snippet}
 
+{#snippet ending()}
+	<div class="ending" role="status">
+		<h2>You made it!</h2>
+		<p>
+			{saved?.name} is finished{saved?.finished
+				? `, ${new Date(saved.finished).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`
+				: ''}. It stays in your projects.
+		</p>
+		<button onclick={again}>Make another</button>
+	</div>
+{/snippet}
+
 <!-- The steps you're not on take one line, and open to press any of them. -->
 {#snippet fold(side: 'before' | 'after', from: number, to: number)}
 	{#if to > from}
@@ -486,12 +536,22 @@
 
 	<section bind:this={info}>
 		{#if sewing}
+			{#if over}{@render ending()}{/if}
 			<h1>Put it together</h1>
+			{#if sewn >= endings && !over}
+				<p class="note">
+					Every step here is done. Still to make: {parts
+						.filter((_, i) => i < pattern.parts.length && !madeUp(i))
+						.map((p) => p.name)
+						.join(', ')}.
+				</p>
+			{/if}
 			{#if plan}
-				<JoinSteps {pattern} {plan} {fillings} {terms} on={joinAt} choose={joinTo} />
+				<JoinSteps {pattern} {plan} {fillings} {terms} on={joinAt} done={sewn} choose={joinTo} />
 			{/if}
 			<WordingSwitch />
 		{:else}
+			{#if over && !away}{@render ending()}{/if}
 			<ol class="queue" aria-label="All the steps of {name}">
 				{@render fold('before', 0, on)}
 				<li>
@@ -678,13 +738,24 @@
 					</button>
 				</div>
 				<div class="press">
-					<button
-						class="main"
-						disabled={joinAt === pattern.finishing.length - 1}
-						onclick={() => joinTo(joinAt + 1)}
-					>
-						{joinAt === pattern.finishing.length - 1 ? 'The last step' : `Step ${joinAt + 1} done`}
-					</button>
+					{#if over}
+						<a class="button main" href="/">All patterns</a>
+					{:else if sewn >= endings}
+						<button
+							class="main"
+							disabled={after < 0 && done}
+							onclick={() => goTo(done ? after : part)}
+						>
+							Go to {sayPart(pattern.parts[done ? Math.max(0, after) : part])}
+						</button>
+					{:else if joinAt !== sewn}
+						<button class="main" onclick={() => joinTo(sewn)}>Back to step {sewn + 1}</button>
+						<button onclick={() => sewTo(joinAt)}>I'm here</button>
+					{:else}
+						<button class="main" onclick={() => sewTo(joinAt + 1)}>
+							Step {joinAt + 1} done{joinAt === endings - 1 ? ', all finished' : ''}
+						</button>
+					{/if}
 				</div>
 			</div>
 		</div>
@@ -749,6 +820,8 @@
 							Back to {done ? 'the end' : nameOfStep(steps[mine]).toLowerCase()}
 						</button>
 						<button onclick={() => go(step.start)}>I'm here</button>
+					{:else if over && !endings}
+						<a class="button main" href="/">All patterns</a>
 					{:else}
 						<button class="main" disabled={done && !onward} onclick={finish}>{doneLabel}</button>
 					{/if}
@@ -886,6 +959,18 @@
 		padding: 0.7rem 0.8rem 0.8rem;
 		border-radius: 0.75rem;
 		border: 2px solid var(--line);
+	}
+	.ending {
+		display: grid;
+		justify-items: start;
+		gap: 0.4rem;
+		margin-block: 0.15rem 1rem;
+		padding: 0.9rem;
+		border-radius: 1rem;
+		border: 3px solid var(--yarn);
+	}
+	.ending h2 {
+		font-size: 1.5rem;
 	}
 	.queue {
 		list-style: none;
@@ -1140,7 +1225,8 @@
 		display: flex;
 		gap: 0.5rem;
 	}
-	.press button {
+	.press button,
+	.press a {
 		flex: 1;
 		min-height: 4rem;
 		border-radius: 1.1rem;

@@ -32,6 +32,42 @@ export function progress(
 	};
 }
 
+/** Finishing steps done, and how many there are. The words may have changed since, so it's never more. */
+export const sewnOf = (saved: SavedPattern, { pattern }: ReadPattern): number =>
+	Math.min(saved.sewn ?? 0, pattern.finishing.length);
+
+/** Whether every stitch is made and every finishing step is done. */
+export function isFinished(saved: SavedPattern, read: ReadPattern): boolean {
+	const { made, of } = progress(saved, read);
+	return of > 0 && made >= of && sewnOf(saved, read) >= read.pattern.finishing.length;
+}
+
+/** What to store when you get somewhere, with when it was finished once there's nothing left to do. */
+export function reached(
+	saved: SavedPattern,
+	read: ReadPattern,
+	to: Pick<Partial<SavedPattern>, 'places' | 'sewn'>
+): Partial<SavedPattern> {
+	const over = isFinished({ ...saved, ...to }, read);
+	return {
+		...to,
+		opened: Date.now(),
+		finished: over ? (saved.finished ?? Date.now()) : undefined
+	};
+}
+
+/** What to store to make the same thing again from the start. */
+export const afresh = ({ worked }: ReadPattern): Partial<SavedPattern> => ({
+	places: [0],
+	part: Math.max(
+		0,
+		worked.findIndex((w) => w.rows.length)
+	),
+	sewn: undefined,
+	finished: undefined,
+	opened: Date.now()
+});
+
 /** Where a line is: which line of which part, which finishing step, or which printed line. */
 export type Spot = { part: number; line: number } | { step: number } | { at: number };
 

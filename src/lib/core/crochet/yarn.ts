@@ -52,6 +52,12 @@ export const PLAIN_YARN = '#e0402c';
 export const yarnColour = (words: string | undefined): string =>
 	COLOURS.find(([word]) => words && word.test(words.toLowerCase()))?.[1] ?? PLAIN_YARN;
 
+/** Whether it's a color this knows by name, so "with white" is a yarn and "with a smaller hook" isn't. */
+export const isColour = (words: string): boolean =>
+	words.split(/[ -]/).length < 4 &&
+	(COLOURS.some(([word]) => new RegExp(`(?:^|[ -])(?:${word.source})$`).test(words)) ||
+		SHADES.some(([name]) => name.toLowerCase() === words));
+
 /** The yarn a row is made in: the pattern's code for it, or '' when it has none, and its color in words. */
 export interface RowYarn {
 	code: string;
@@ -64,7 +70,9 @@ export interface RowYarn {
 export function yarnsOf(part: Part, rows: readonly Pick<MadeRow, 'line'>[]): RowYarn[] {
 	const first = part.lines.find((l) => l.yarn)?.yarn;
 	return rows.map(({ line }) => {
-		const yarn = part.lines.slice(0, line + 1).findLast((l) => l.yarn)?.yarn ?? first;
+		const own = part.lines.findLastIndex((l, i) => i <= line && l.yarn);
+		const told = part.lines.findLastIndex((l, i) => i < line && l.yarnAfter);
+		const yarn = (told >= own ? part.lines[told]?.yarnAfter : part.lines[own].yarn) ?? first;
 		return { code: yarn?.code ?? '', said: yarn?.colour, hex: yarnColour(yarn?.colour) };
 	});
 }

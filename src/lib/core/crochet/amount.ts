@@ -81,7 +81,11 @@ export function reachOf(row: MadeRow, first: boolean): number {
 	return row.made.reduce(
 		(n, m) =>
 			n +
-			(m.chains ? m.chains * REACH.ch : reachIn(m) * (1 + JOINED * Math.max(0, m.into.length - 1))),
+			(m.passed
+				? 0
+				: m.chains
+					? m.chains * REACH.ch
+					: reachIn(m) * (1 + JOINED * Math.max(0, m.into.length - 1))),
 		row.kind === 'row' || row.turned ? up : 0
 	);
 }

@@ -239,8 +239,9 @@ test('leads from one part to the next, and then to putting it together', async (
 	await page.getByRole('button', { name: 'Head done, start Body' }).click();
 	await page.getByRole('button', { name: 'Body done, put it together' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Put it together');
+	// With every part made, a part leads back to putting it together and not to one that's done.
 	await openPart(page, 'Head');
-	await expect(page.getByRole('button', { name: 'Start Body' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Put it together', exact: true })).toBeVisible();
 });
 
 test('keeps the screen on while making', async ({ page }) => {

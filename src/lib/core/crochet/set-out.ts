@@ -3,7 +3,7 @@
  * words `exact.ts` says and only breaks them up: every word stays, in its order. Brackets and
  * stars become the box. Anything it doesn't recognize is left as it was said.
  */
-import { DEC, INC, sayLine } from './exact.ts';
+import { MEANS, sayLine } from './exact.ts';
 import { ASIDE, parseLine, type Terms } from './parse.ts';
 import type { Bunch, Line, Step, Stitch } from './pattern.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
@@ -108,7 +108,7 @@ function drawingOf(words: string): Drawing | undefined {
 		.replace(/\bin the 2nd chain from the hook and in each chain across$/i, 'in each stitch')
 		.replace(/\bin the 2nd chain from the hook$/i, 'in the next stitch')
 		.replace(/\b(\d+) stitches together\b/i, '$1 tog')
-		.replace(/(?<=\bin .*)\b(?:chains?|loops?)\b/gi, 'stitch');
+		.replace(/(?<=\bin .*)(?<!\b(?:back|front) )\b(?:chains?|loops?)\b/gi, 'stitch');
 	const chain = /^chain (\d+)$/i.exec(text);
 	if (chain) return { of: 'chain', count: +chain[1] };
 	const line = parseLine(`Round 1: ${text}`);
@@ -144,11 +144,11 @@ function toDo(clause: string): Do {
 	let words = clause;
 	let means: string | undefined;
 	let aside: string | undefined;
-	for (const what of [INC, DEC])
-		if (words.includes(what)) {
-			words = words.replace(` ${what}`, '');
-			means = what.slice(1, -1);
-		}
+	const meant = MEANS.exec(words);
+	if (meant) {
+		words = words.replace(meant[0], '');
+		means = meant[1];
+	}
 	const counts = /^(.+) \(((?:counts as|does not|doesn't) [^()]+)\)$/i.exec(words);
 	if (counts) [, words, aside] = counts;
 	const remark = !aside && ASIDE.exec(words);
@@ -166,13 +166,16 @@ function toDo(clause: string): Do {
 function blocksIn(text: string): Block[] {
 	const out: Block[] = [];
 	for (const clause of clauses(text)) {
-		const again = /^(.+) (\d+ (?:more )?times|around|across|to end)$/i.exec(clause);
+		const again =
+			/^(.+?),? ((?:repeat )?(?:\d+ (?:more )?times|twice|(?:(?:around|across) )?to (?:the )?(?:end|last)\b.*|around|across))$/i.exec(
+				clause
+			);
 		const inside = again && unwrapped(again[1]);
 		if (again && (inside || / times$/i.test(again[2])))
 			out.push({
 				kind: 'repeat',
 				list: clauses(inside ?? again[1]).map(toDo),
-				times: inside && !/ times$/i.test(again[2]) ? upper(again[2]) : again[2]
+				times: upper(again[2])
 			});
 		else {
 			const last = out.at(-1);
@@ -194,8 +197,24 @@ const INNER =
 const OUTER =
 	/^([^*]*)\*\s*([^*]+?)[\s,.;]*\*?[\s,.;]*repeat (?:from )?\* to \* ((?:a total of )?\d+ (?:more )?times)[,;.]?\s*([^*]*)$/i;
 
+/** "*a, b* 6 times" is only another way to write "(a, b) 6 times". */
+const PAIR =
+	/(?<!\*)\*(?!\s*to \*)\s*((?:(?!\brepeat from)[^*])+?)[,;]?\s*\*,? ((?:repeat )?(?:\d+ times|(?:(?:around|across) )?to (?:the )?(?:end|last)|around|across))\b/gi;
+/** "a, b, repeat 6 times" with nothing to mark where the repeat starts. */
+const WHOLE =
+	/^(chain \d+(?: \([^()]*\))?(?:, turn your work)?[,.] )?((?:[^*()[\].]|\((?=2 )[^()]*\))+?)[,;]? (repeat (?:\d+ times|around|across|to (?:the )?end)[^,;.]*)(?:[,;.] (.+)|[.])?$/i;
+
 function setOutWords(whole: string): Block[] {
-	const text = whole.replace(INNER, '($1) $2');
+	const text = whole.replace(INNER, '($1) $2').replace(PAIR, '($1) $2');
+	const plain = WHOLE.exec(text);
+	if (plain) {
+		const [, before, body, times, rest] = plain;
+		return [
+			...(before ? setOutWords(before) : []),
+			{ kind: 'repeat', list: clauses(body).map(toDo), times: upper(times) },
+			...(rest ? setOutWords(rest) : [])
+		];
+	}
 	const outer = OUTER.exec(text);
 	if (outer) {
 		const [, before, body, times, rest] = outer;
@@ -256,6 +275,22 @@ function explain(list: readonly Do[], of: ReturnType<typeof bunchesIn>, said: Se
 	});
 }
 
+const LOOP = {
+	back: 'Push the hook under only the half of the V that is farther from you',
+	front: 'Push the hook under only the half of the V that is nearer to you'
+};
+/** Says which loop is which, once in each line that asks for only one of them. */
+function showLoops(list: readonly Do[], said: Set<string>): Do[] {
+	return list.map((d): Do => {
+		if (d.inside) return { ...d, inside: showLoops(d.inside, said) };
+		const which = /\b(back|front) loops?\b/i.exec(d.words)?.[1].toLowerCase();
+		const means = which && LOOP[which as keyof typeof LOOP];
+		if (!means || d.means || said.has(means)) return d;
+		said.add(means);
+		return { ...d, means };
+	});
+}
+
 /** One line of the pattern, set out. Its "Round 3" is left for the heading, unless it covers several. */
 export function setOut(line: Line, terms: Terms = 'US'): Block[] {
 	const whole = sayLine(line, terms);
@@ -272,7 +307,7 @@ export function setOut(line: Line, terms: Terms = 'US'): Block[] {
 	return [
 		...(lead ? [{ kind: 'say', words: lead, is: 'which' } as const] : []),
 		...setOutWords(work).map((b) =>
-			b.kind === 'say' ? b : { ...b, list: explain(b.list, bunches, said) }
+			b.kind === 'say' ? b : { ...b, list: showLoops(explain(b.list, bunches, said), said) }
 		),
 		...(total ? [{ kind: 'say', words: total[1], is: 'total' } as const] : []),
 		...sentences(after).map((words) => ({ kind: 'say', words: `${words}.` }) as const)

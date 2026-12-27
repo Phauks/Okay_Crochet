@@ -9,8 +9,9 @@
 		document.documentElement.toggleAttribute('data-narrow', sidebar.narrow);
 	});
 
-	/** The pattern you were last making. */
-	const making = $derived(library.all.find((p) => p.places.some((n) => n > 0)));
+	/** The pattern you were last making, before any that's finished. */
+	const begun = $derived(library.all.filter((p) => p.places.length));
+	const making = $derived(begun.find((p) => !p.finished) ?? begun[0]);
 	const at = $derived(page.url.pathname);
 
 	const links = $derived([

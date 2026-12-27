@@ -36,6 +36,10 @@ export interface SavedPattern extends Choices {
 	part: number;
 	/** Stitches made so far in each part. */
 	places: number[];
+	/** Finishing steps done, once the parts are being put together. */
+	sewn?: number;
+	/** When the last of it was done. */
+	finished?: number;
 	created: number;
 	opened: number;
 	favorite?: boolean;
@@ -121,6 +125,8 @@ export function readSaved(json: unknown): SavedPattern | undefined {
 		sure: count(p.sure) ? p.sure : 100,
 		part: count(p.part) ? Math.floor(p.part) : 0,
 		places: Array.isArray(p.places) ? p.places.map((n) => (count(n) ? Math.floor(n) : 0)) : [],
+		...(count(p.sewn) && p.sewn > 0 && { sewn: Math.floor(p.sewn) }),
+		...(count(p.finished) && p.finished > 0 && { finished: p.finished }),
 		created: count(p.created) ? p.created : 0,
 		opened: count(p.opened) ? p.opened : 0,
 		...(p.favorite === true && { favorite: true }),
