@@ -2,10 +2,9 @@
  * Works a part stitch by stitch, as a person would, and checks the sums as it goes. The count a
  * designer prints at the end of each row is a checksum: a misread number almost always breaks it.
  */
-import { BUNCH_NAMES } from './bunch.ts';
+import { BUNCH_NAMES, nameOf } from './bunch.ts';
 import { cornerSpaces } from './corners.ts';
 import type { Action, Counted, Into, Line, Made, MadeRow, Part, Step } from './pattern.ts';
-import { STITCH_NAMES } from './stitch-names.ts';
 
 export interface Problem {
 	line: number;
@@ -35,6 +34,13 @@ const uses = (steps: readonly Step[]): number =>
 		0
 	);
 
+/** What each problem with a post is, in words. */
+const NO_POST = "This goes around the post of a stitch, but what's below has no post to go around.";
+const NO_KIND =
+	"This says what to work around some kinds of stitch, but there's another kind below.";
+const SIDES =
+	"Once you turn, a front post stitch looks like a back post one. The pattern doesn't say if it goes by how they look or how they were made.";
+
 type Workable = Pick<Line, 'kind' | 'start' | 'steps' | 'skipFirst' | 'back' | 'joinsLast'>;
 
 /** The row below, as something to work into. */
@@ -56,6 +62,8 @@ interface RowWork {
 	left: number;
 	/** Something was asked for that isn't there. */
 	short?: string;
+	/** Why a stitch can't go around the post it's asked to. */
+	unfit?: string;
 	/** Two lengths of chain with nothing between them, such as "ch 10" and "ch 7". */
 	runOn?: [number, number];
 	/** It names what it's worked into, so it may pass over the rest without saying so. */
@@ -71,7 +79,7 @@ const travels = ([s]: readonly Step[]): boolean =>
 /** Decreases of any kind. */
 const together = (m: Made) => m.kind === 'decrease';
 
-function workRow(line: Workable, below: Below): RowWork {
+function workRow(line: Workable, below: Below, turned = false): RowWork {
 	const made: Made[] = [];
 	const travelled = below.made.findIndex((m) => !m.travel);
 	const lead = Math.max(0, travelled);
@@ -92,6 +100,7 @@ function workRow(line: Workable, below: Below): RowWork {
 	/** Slip stitches led into that space, so the round starts there. */
 	let within = false;
 	let short: string | undefined;
+	let unfit: string | undefined;
 	let runOn: [number, number] | undefined;
 	/** The length of chain just made, when nothing has come after it. */
 	let chain = 0;
@@ -126,6 +135,8 @@ function workRow(line: Workable, below: Below): RowWork {
 				continue;
 			}
 			if (m.stitch !== into.stitch || m.bunch) continue;
+			// From the other side, front ones look like back ones, so either name will do.
+			if (into.post && (turned ? !m.post : m.post !== into.post)) continue;
 			if (into.together ? together(m) : !(below.apart && together(m))) return p;
 		}
 		short ??= 'end';
@@ -165,7 +176,18 @@ function workRow(line: Workable, below: Below): RowWork {
 		return undefined;
 	};
 
-	const run = (act: Action, repeat?: Made['repeat']) => {
+	/** What to make in the next one, when that depends on what it is. */
+	const chosen = (act: Action): Action => {
+		if (!act.by) return act;
+		if (turned) unfit ??= SIDES;
+		const m = at(next());
+		const found = m && act.by.find(({ into }) => into.stitch === m.stitch && into.post === m.post);
+		if (!found) unfit ??= NO_KIND;
+		const { stitch, post } = found ?? act;
+		return { ...act, stitch, post };
+	};
+	const run = (asked: Action, repeat?: Made['repeat']) => {
+		const act = chosen(asked);
 		if (act.stitch === 'skip') {
 			if (act.run) {
 				for (let m = at(next()); m && act.run.includes(m.stitch); m = at(next())) took(next());
@@ -257,6 +279,11 @@ function workRow(line: Workable, below: Below): RowWork {
 				took(p);
 			}
 		} else into = [];
+		if (act.post) {
+			const all = into.map((k) => below.made[k]);
+			if (ring || below.plain || all.some((m) => m && (m.kind === 'chain' || m.stitch === 'slst')))
+				unfit ??= NO_POST;
+		}
 		if (!chains) chain = 0;
 		for (let i = 0; i < act.make; i++) {
 			made.push({
@@ -277,6 +304,7 @@ function workRow(line: Workable, below: Below): RowWork {
 				...(act.same && { same: true }),
 				...(act.chains && { chains: act.chains }),
 				...(act.loop && { loop: act.loop }),
+				...(act.post && { post: act.post }),
 				...(act.travel && { travel: true }),
 				...(act.fresh && { fresh: true })
 			});
@@ -394,7 +422,7 @@ function workRow(line: Workable, below: Below): RowWork {
 	// Stitches between spaces are passed without a word, so they aren't left over after the last one.
 	const last = made.findLast((m) => m.kind !== 'chain');
 	const spent = (last?.space || last?.gap) && !nextSpace({ space: 'any' }) && !nextGap();
-	return { made, used, left: ring || spent ? 0 : left(), short, runOn, named };
+	return { made, used, left: ring || spent ? 0 : left(), short, unfit, runOn, named };
 }
 
 /** Each kind of thing a row holds, for a count that lists them. */
@@ -406,11 +434,13 @@ function countOf(made: readonly Made[], what: Counted, all: readonly Counted[]):
 	if ('bunch' in what) return made.filter((m) => m.bunch?.kind === what.bunch).length;
 	// Decreases are in with the rest unless the count lists them apart.
 	const apart = all.some((c) => 'stitch' in c && c.together && c.stitch === what.stitch);
+	const posts = all.some((c) => 'stitch' in c && c.post && c.stitch === what.stitch);
 	return made.filter(
 		(m) =>
 			!m.travel &&
 			!m.bunch &&
 			m.stitch === what.stitch &&
+			(!posts || m.post === what.post) &&
 			(what.together ? together(m) : !(apart && together(m)))
 	).length;
 }
@@ -421,7 +451,7 @@ const sayCounted = (c: Counted, n: number) =>
 			? `${n} ${n === 1 ? 'stitch' : 'stitches'}`
 			: 'bunch' in c
 				? `${n} ${BUNCH_NAMES[c.bunch][n === 1 ? 0 : 1]}`
-				: `${n} ${c.together ? `${STITCH_NAMES[c.stitch][0]} ${n === 1 ? 'decrease' : 'decreases'}` : STITCH_NAMES[c.stitch][n === 1 ? 0 : 1]}`;
+				: `${n} ${c.together ? `${nameOf(c)[0]} ${n === 1 ? 'decrease' : 'decreases'}` : nameOf(c)[n === 1 ? 0 : 1]}`;
 const list = (all: string[]) =>
 	all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
 
@@ -578,7 +608,8 @@ export function workPart(part: Part): Worked {
 			/** The line with the count for this row. */
 			const counted = line.again && copyOf !== undefined ? part.lines[copyOf] : line;
 			const under = asBelow(last, last && stated(part, last));
-			let work = workRow(use, under);
+			const turned = use.kind === 'row' && last !== undefined;
+			let work = workRow(use, under, turned);
 			/** What it says about how often to repeat can't be right, but the count shows what is. */
 			let fits: number | undefined;
 			/** The repeat is short by the one that's done before it says to repeat. */
@@ -592,7 +623,7 @@ export function workPart(part: Part): Worked {
 						(chainy(w.made) && counted.stated === solid(w.made)));
 			const extra = /\brep(?:eat)? from \*/i.test(use.source) ? oneMore(use.steps) : undefined;
 			if (extra && !agrees(work)) {
-				const again = workRow({ ...use, steps: extra.steps }, under);
+				const again = workRow({ ...use, steps: extra.steps }, under, turned);
 				if (agrees(again)) {
 					needs = extra.times;
 					work = again;
@@ -600,7 +631,7 @@ export function workPart(part: Part): Worked {
 			}
 			const less = notMore(use.steps);
 			if (less && (work.short || work.used > below)) {
-				const again = workRow({ ...use, steps: less.steps }, under);
+				const again = workRow({ ...use, steps: less.steps }, under, turned);
 				if (
 					!again.short &&
 					again.used <= below &&
@@ -628,8 +659,7 @@ export function workPart(part: Part): Worked {
 					chains: skipFirst,
 					passed: true
 				});
-			const { made, used, left, short, runOn, named } = work;
-			const turned = use.kind === 'row' && last !== undefined;
+			const { made, used, left, short, unfit, runOn, named } = work;
 			rows.push({
 				number: n,
 				line: index,
@@ -670,6 +700,7 @@ export function workPart(part: Part): Worked {
 			const word = line.kind === 'round' && !line.word ? 'round' : 'row';
 			const before = problems.length;
 			const loose = named || under.open;
+			if (unfit) problems.push({ line: index, row: n, what: 'unclear', text: unfit });
 			if (fits)
 				problems.push({
 					line: index,

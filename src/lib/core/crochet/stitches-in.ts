@@ -1,5 +1,5 @@
 /** Which stitches a pattern is made of, for looking patterns up by them and learning them first. */
-import type { Bunch, Line, Step, Stitch } from './pattern.ts';
+import type { Bunch, Line, Post, Step, Stitch } from './pattern.ts';
 import { parsePattern, type Terms } from './parse.ts';
 
 /** A cluster in one place is made as a bobble is. */
@@ -9,6 +9,8 @@ export const BUNCH_LESSON: Record<Bunch['kind'], string> = {
 	puff: 'puff-stitch',
 	popcorn: 'popcorn'
 };
+
+export const POST_LESSON: Record<Post, string> = { front: 'front-post', back: 'back-post' };
 
 /** The lessons that teach what a pattern needs, by id, easiest first. */
 export const lessonsFor = (text: string, terms: Terms): string[] =>
@@ -30,6 +32,7 @@ export function lessonsIn(lines: readonly Line[]): string[] {
 			if ('group' in s) look(s.group);
 			else if (s.act.stitch !== 'skip') {
 				found.add(s.act.bunch ? BUNCH_LESSON[s.act.bunch.kind] : LESSON[s.act.stitch]);
+				for (const { post } of s.act.by ?? [s.act]) if (post) found.add(POST_LESSON[post]);
 				if (s.act.make > 1) found.add('increase');
 				if (s.act.over > 1) found.add('decrease');
 			}
@@ -74,5 +77,7 @@ const ORDER = [
 	'bobble',
 	'puff-stitch',
 	'popcorn',
+	'front-post',
+	'back-post',
 	'granny-square'
 ];

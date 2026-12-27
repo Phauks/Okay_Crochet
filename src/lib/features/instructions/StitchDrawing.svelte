@@ -33,7 +33,13 @@
 	);
 </script>
 
-{#snippet stitch(kind: keyof typeof HEIGHT, bunch: boolean, x: number, foot = FOOT)}
+{#snippet stitch(
+	kind: keyof typeof HEIGHT,
+	bunch: boolean,
+	x: number,
+	post?: 'front' | 'back',
+	foot = FOOT
+)}
 	{const y = $derived(foot - HEIGHT[kind])}
 	{#if bunch}
 		<!-- Several stitches from one place that close into one: a bump. -->
@@ -43,6 +49,14 @@
 		/>
 	{:else}
 		<path class="made" d="M{x - 6} {y}L{x} {foot}L{x + 6} {y}" />
+		{#if post}
+			<!-- Its foot curls around what's below: one way for the front, the other for the back. -->
+			{const way = $derived(post === 'front' ? 1 : -1)}
+			<path
+				class="made curl"
+				d="M{x} {foot}C{x + way * 1} {foot + 5} {x + way * 10} {foot + 3} {x + way * 9} {foot + 11}"
+			/>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -61,7 +75,7 @@
 			{/each}
 			{#each unit.below as b (b)}<circle class="dot" cx={b} cy={DOT} r="5" />{/each}
 			{#each unit.made as x (x)}
-				{@render stitch(d.stitch, !!d.bunch, x)}
+				{@render stitch(d.stitch, !!d.bunch, x, d.post)}
 			{/each}
 		{/each}
 		{#if more}
@@ -148,6 +162,9 @@
 		stroke-width: 4.5;
 	}
 	.bump {
+		stroke-width: 4;
+	}
+	.curl {
 		stroke-width: 4;
 	}
 	.thin,

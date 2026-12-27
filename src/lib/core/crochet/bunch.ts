@@ -6,7 +6,8 @@
  * How each is made was checked against sarahmaker.com (puff-bobble-popcorn) and interweave.com
  * (puff-bobble-popcorn-stitches), and the abbreviations against craftyarncouncil.com, on 2026-12-26.
  */
-import type { Bunch, Stitch } from './pattern.ts';
+import type { Bunch, Post, Stitch } from './pattern.ts';
+import { POST_NAMES } from './post.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
 
 export const BUNCH_NAMES: Record<Bunch['kind'], [one: string, many: string]> = {
@@ -198,8 +199,14 @@ export function tokens(
 /** Its name, or the stitch's when it's a plain one. */
 export const nameOf = ({
 	stitch,
-	bunch
+	bunch,
+	post
 }: {
 	stitch: Stitch;
 	bunch?: Bunch;
-}): [one: string, many: string] => (bunch ? BUNCH_NAMES[bunch.kind] : STITCH_NAMES[stitch]);
+	post?: Post;
+}): [one: string, many: string] => {
+	if (bunch) return BUNCH_NAMES[bunch.kind];
+	const [one, many] = STITCH_NAMES[stitch];
+	return post ? [`${POST_NAMES[post]} ${one}`, `${POST_NAMES[post]} ${many}`] : [one, many];
+};

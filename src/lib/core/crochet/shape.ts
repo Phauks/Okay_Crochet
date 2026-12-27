@@ -56,14 +56,25 @@ const unit = (a: Vec): Vec => {
 	return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+/** How far below the top of a stitch the hook goes around its post. */
+export const postDrop = ({ stitch }: Made) => HEIGHT[stitch] * 0.35;
+
 /**
  * How tall each stitch of a row stands. A bobble beside shorter stitches is held down to their
  * height, which is what makes it stand out.
  */
-function heights(row: MadeRow): number[] {
+function heights(row: MadeRow, below?: MadeRow): number[] {
 	const plain = row.made.filter((m) => !m.bunch && m.kind !== 'chain' && !m.travel);
 	const beside = plain.length ? Math.max(...plain.map((m) => HEIGHT[m.stitch])) : Infinity;
-	return row.made.map((m) => (m.bunch ? Math.min(HEIGHT[m.stitch], beside) : HEIGHT[m.stitch]));
+	const around = (m: Made) => {
+		const under = m.post && below?.made[m.into[0]];
+		return HEIGHT[m.stitch] - (under ? postDrop(under) : 0);
+	};
+	/** Post stitches start lower down, and pull the taller stitches beside them down with them. */
+	const posts = Math.max(0, ...row.made.filter((m) => m.post).map(around)) || Infinity;
+	return row.made.map((m) =>
+		m.bunch ? Math.min(HEIGHT[m.stitch], beside) : Math.min(around(m), posts)
+	);
 }
 
 /** A chain is shorter along the row than a stitch is wide. */
@@ -261,7 +272,7 @@ export function layOut(rows: readonly MadeRow[]): Shape {
 	let radius = 0;
 	rows.forEach((row, r) => {
 		const n = row.made.length;
-		const high = heights(row);
+		const high = heights(row, rows[r - 1]);
 		const tall = Math.max(...high, 0.4);
 		const next = Math.max((n * WIDTH - spine * 4) / (2 * Math.PI), 0.5);
 		if (round)

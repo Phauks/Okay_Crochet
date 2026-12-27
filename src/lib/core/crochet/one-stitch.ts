@@ -7,6 +7,8 @@
  * One unit is a stitch wide. The work faces +z, and grows to the left (-x), as it does in the
  * right hand.
  */
+import type { Post } from './pattern.ts';
+
 export type Point = readonly [x: number, y: number, z: number];
 
 export interface Moment {
@@ -17,6 +19,8 @@ export interface Moment {
 	yarn: Point[];
 	/** How wide the magic ring is open, when there is one. */
 	ring?: number;
+	/** Which way the hook points, when it isn't `AIM`. */
+	aim?: Point;
 }
 
 export interface OneStitch {
@@ -25,12 +29,19 @@ export interface OneStitch {
 	height: number;
 	/** What's already there: rows of stitches, a chain, or nothing but a ring. */
 	on: 'rows' | 'chain' | 'ring';
+	/** Goes around the post below, which is pushed to this side of the rest. */
+	post?: Post;
 }
 
 /** Which way the hook points: to the left, and away through the work. */
 export const AIM: Point = [-0.8, 0, -0.6];
 /** Across the hook, to its back. */
-const BACK: Point = [0.6, 0, -0.8];
+const backOf = ([x, , z]: Point): Point => [-z, 0, x];
+/** To the left, along the work, which is how it goes behind one post. */
+const ALONG: Point = [-1, 0, 0];
+/** How far down a post the hook goes around it, and how tall a double crochet made there stands. */
+export const POST_AT = -0.95;
+const POST_TALL = 1.35;
 /** How far a loop on the hook stands from the middle of it. */
 const ROUND = 0.31;
 /** Where the hook goes through the stitch below. */
@@ -54,24 +65,27 @@ type Loop =
 	/** Laid over the hook, not pulled through anything. */
 	| { is: 'over'; at: number }
 	/** Round the hook, rising from `from`. */
-	| { is: 'held'; at: number; from: Point; hole?: Point }
+	| { is: 'held'; at: number; from: Point; hole?: Point; around?: Post }
 	/** Off the hook and part of the work, just as it lies. */
-	| { is: 'set'; shape: Point[]; hole?: Point };
+	| { is: 'set'; shape: Point[]; hole?: Point; around?: Post };
 
 /** Points in each loop, and in the way to it from the one before. */
 const EACH = 7;
 
-function draw(start: Point[], loops: readonly Loop[], tip: Point): Point[] {
+function draw(start: Point[], loops: readonly Loop[], tip: Point, aim: Point): Point[] {
+	const BACK = backOf(aim);
 	const out: Point[] = [...start];
 	/** Where the last loop went back through the work, if it did. */
 	let left: Point | undefined;
+	/** And around which side of a post, if that's what it went around. */
+	let about: Post | undefined;
 	const loose = loops.filter((l) => l.is === 'loose').length;
 	for (const loop of loops) {
 		if (loop.is === 'loose') break;
 		let shape: Point[];
 		if (loop.is === 'set') shape = loop.shape;
 		else {
-			const mid = add(tip, AIM, -loop.at);
+			const mid = add(tip, aim, -loop.at);
 			const back = add(mid, BACK, ROUND);
 			const front = add(mid, BACK, -ROUND);
 			const top = add(mid, [0, 1, 0], ROUND);
@@ -94,21 +108,38 @@ function draw(start: Point[], loops: readonly Loop[], tip: Point): Point[] {
 		}
 		const last = out.at(-1)!;
 		const hole = 'hole' in loop ? loop.hole : undefined;
-		if (hole) out.push(add(hole, [0.12, 0.1, -0.36]), add(hole, [0.05, 0, -0.02]));
+		const around = 'around' in loop ? loop.around : undefined;
+		if (hole && around) out.push(...past(hole, around, 0.08));
+		else if (left && about) out.push(...past(left, about, -0.08).reverse());
+		else if (hole) out.push(add(hole, [0.12, 0.1, -0.36]), add(hole, [0.05, 0, -0.02]));
 		else if (left) out.push(add(left, [-0.05, 0, -0.02]), add(left, [-0.12, 0.2, -0.36]));
 		else out.push(mix(last, shape[0], 0.33), mix(last, shape[0], 0.67));
 		out.push(...shape);
 		left = hole;
+		about = around;
 	}
 	const rest = loose * EACH + 4;
 	const from = out.at(-1)!;
-	const via: Point = left ? add(left, [-0.25, 0.15, -0.6]) : add(from, [-0.45, 0.02, -0.45]);
+	const via: Point = about
+		? [-1.1, 0.2, about === 'front' ? 0.5 : -0.9]
+		: left
+			? add(left, [-0.25, 0.15, -0.6])
+			: add(from, [-0.45, 0.02, -0.45]);
 	for (let i = 1; i <= rest; i++) {
 		const t = i / rest;
 		out.push(mix(mix(from, via, t), mix(via, BALL, t), t));
 	}
 	return out;
 }
+
+/** The way around a post: beside it on the left, then past the far side of it. */
+const past = ([x, y]: Point, side: Post, up: number): Point[] => {
+	const out = side === 'front' ? 1 : -1;
+	return [
+		[x - 0.5, y + up, 0.35 * out],
+		[x - 0.05, y + up, -0.12 * out]
+	];
+};
 
 /** The hook, the loops on it and the yarn, moved on one action at a time. */
 class Work {
@@ -124,6 +155,10 @@ class Work {
 	x = 0;
 	hole: Point = holeAt(0);
 	ring?: number;
+	/** Which way the hook points. */
+	#aim: Point = AIM;
+	/** The side of the work a stitch around a post stands on. */
+	post?: Post;
 	/** Which side of a bunch is being made, from the middle of it. */
 	fan?: number;
 	/** The side each loop was made on, for a bunch closed all at once. */
@@ -149,7 +184,7 @@ class Work {
 	#resting(y = this.#height + 0.42): Point {
 		return add([this.x + 0.2, y, 0.32], AIM, 0.55);
 	}
-	#hold(how: { from: Point; hole?: Point }) {
+	#hold(how: { from: Point; hole?: Point; around?: Post }) {
 		this.#on.unshift(this.#made);
 		this.#loops[this.#made++] = { is: 'held', at: 0, ...how };
 	}
@@ -166,7 +201,8 @@ class Work {
 		this.moments.push({
 			step,
 			tip: this.#tip,
-			yarn: draw(this.#start, this.#loops, this.#tip),
+			yarn: draw(this.#start, this.#loops, this.#tip, this.#aim),
+			...(this.#aim !== AIM && { aim: this.#aim }),
 			...(this.ring !== undefined && { ring: this.ring })
 		});
 	}
@@ -195,11 +231,33 @@ class Work {
 		this.#space(1.25);
 		this.moment(step);
 	}
+	/** In beside a post, past it, and out on its other side. */
+	aroundPost(step: number) {
+		this.hole = [0, POST_AT, 0];
+		this.#aim = ALONG;
+		const beside = this.post === 'front' ? 0.75 : -0.95;
+		this.#tip = [0.62, POST_AT, beside];
+		this.#space(0.75);
+		this.moment(step);
+		this.#tip = [0.42, POST_AT, 0];
+		this.moment(step);
+		this.#tip = [-0.85, POST_AT, 0];
+		this.#space(1.35);
+		this.moment(step);
+	}
 	/** Catches the yarn behind the work and brings it back to the front. */
 	pullUp(step: number) {
 		this.#over(step);
 		this.#made--;
-		this.#hold({ from: add(this.hole, [0, 0.05, 0.1]), hole: this.hole });
+		const { post } = this;
+		if (post) {
+			this.#aim = AIM;
+			this.#hold({
+				from: [0.4, POST_AT + 0.1, post === 'front' ? 0.45 : -0.45],
+				hole: this.hole,
+				around: post
+			});
+		} else this.#hold({ from: add(this.hole, [0, 0.05, 0.1]), hole: this.hole });
 		this.#tip = this.#resting(Math.max(0.5, this.#height * 0.45));
 		this.rest(step);
 	}
@@ -212,6 +270,7 @@ class Work {
 		this.#on.splice(0, count).forEach((k) => {
 			const l = this.#loops[k];
 			const own = l.is === 'held' ? l.hole : undefined;
+			const around = l.is === 'held' ? l.around : undefined;
 			const foot = own ? own[0] : this.fan === undefined || l.is !== 'held' ? lean(low) : l.from[0];
 			const fan = this.fan ?? this.#sides.get(k);
 			// Part of a bunch bows out to its own side.
@@ -224,14 +283,21 @@ class Work {
 								lean((low + high) / 2) + (this.fan === undefined ? aside : 0),
 								(low + high) / 2
 							)
-						: [
-								[foot + 0.09, low + 0.12, 0.13],
-								[lean(high) + 0.32 + aside, high - 0.28, 0.17 + proud],
-								[lean(high), high - 0.08, -0.05],
-								[lean(high) - 0.32 + aside, high - 0.28, 0.17 + proud],
-								[foot - 0.09, low + 0.12, 0.13]
-							];
-			this.#loops[k] = { is: 'set', shape, ...(own && { hole: own }) };
+						: around
+							? this.#fromPost(around, high)
+							: [
+									[foot + 0.09, low + 0.12, 0.13],
+									[lean(high) + 0.32 + aside, high - 0.28, 0.17 + proud],
+									[lean(high), high - 0.08, -0.05],
+									[lean(high) - 0.32 + aside, high - 0.28, 0.17 + proud],
+									[foot - 0.09, low + 0.12, 0.13]
+								];
+			this.#loops[k] = {
+				is: 'set',
+				shape,
+				...(own && { hole: own }),
+				...(around && { around })
+			};
 		});
 		const end = link ? this.#end : lean(high) + (this.fan ?? 0);
 		this.#on.unshift(n);
@@ -239,6 +305,17 @@ class Work {
 		this.#tip = this.#resting(high + 0.42);
 		this.rest(step);
 		if (link) this.#before = n;
+	}
+	/** A loop that came up from around a post, on the side of the work it stands on. */
+	#fromPost(side: Post, high: number): Point[] {
+		const z = side === 'front' ? 0.5 : -0.45;
+		return [
+			[0.36, POST_AT + 0.2, z],
+			[0.33, high - 0.28, side === 'front' ? 0.4 : -0.1],
+			[0, high - 0.08, -0.02],
+			[-0.3, high - 0.28, side === 'front' ? 0.4 : -0.1],
+			[0.2, POST_AT + 0.12, z]
+		];
 	}
 	/** Draws the yarn through the work and the loop on the hook in one go. */
 	slip(step: number) {
@@ -351,6 +428,18 @@ function tall(height: number, wraps: number, all = false): OneStitch {
 		w.through(step, all ? wraps + 2 : 2, low, high, last);
 	}
 	return { moments: w.moments, height, on: 'rows' };
+}
+
+function aroundPost(post: Post): OneStitch {
+	const w = new Work(POST_TALL, 5, true);
+	w.post = post;
+	w.rest(0);
+	w.wrap(1);
+	w.aroundPost(1);
+	w.pullUp(2);
+	w.through(3, 2, 0, POST_TALL / 2);
+	w.through(4, 2, POST_TALL / 2, POST_TALL, true);
+	return { moments: w.moments, height: POST_TALL, on: 'rows', post };
 }
 
 function increase(): OneStitch {
@@ -483,7 +572,9 @@ const MAKERS: Record<string, () => OneStitch> = {
 	decrease,
 	bobble: () => bobble(5),
 	'puff-stitch': () => puff(5),
-	popcorn: () => popcorn(5)
+	popcorn: () => popcorn(5),
+	'front-post': () => aroundPost('front'),
+	'back-post': () => aroundPost('back')
 };
 
 /** The making of one stitch, for a lesson that teaches a stitch. */

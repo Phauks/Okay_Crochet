@@ -2,7 +2,7 @@
 import { nameOf } from './bunch.ts';
 import { sayLine, sayNote } from './exact.ts';
 import type { Terms } from './parse.ts';
-import type { Bunch, Line, Made, MadeRow, Part, Pattern, Stitch } from './pattern.ts';
+import type { Bunch, Line, Made, MadeRow, Part, Pattern, Post, Stitch } from './pattern.ts';
 import { notesBefore } from './steps.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
 import type { Worked } from './work.ts';
@@ -78,12 +78,33 @@ export function howToBunch({ kind, of }: Bunch, stitch: Stitch): string[] {
 /** How to make one stitch, a step at a time. */
 export function howTo(m: Made): string[] {
 	const how = waysTo(m);
+	if (m.post && !m.chains) return aroundPost(m.post, m, how);
 	if (!m.loop) return how;
 	return [
 		`Look at the V on top of the stitch. The ${m.loop} loop is the half ${m.loop === 'back' ? 'farther from' : 'nearer to'} you, and the hook goes under only that one.`,
 		...how.map((h) => h.replace('into the stitch', `under the ${m.loop} loop`))
 	];
 }
+/** Where the hook goes for a post stitch. */
+const POST_WAY: Record<Post, string> = {
+	front:
+		'Go in from the front beside the post, behind it, and out to the front on its other side. The post sits in front of the hook.',
+	back: 'Go in from the back beside the post, in front of it, and out to the back on its other side. The post sits behind the hook.'
+};
+const aroundPost = (post: Post, m: Pick<Made, 'kind'>, how: string[]): string[] => [
+	'Find the post, which is the upright part of the stitch below. Leave the V on top alone.',
+	...(m.kind === 'decrease' ? [POST_WAY[post], ...how] : wrapFirst(post, how))
+];
+/** Taller stitches need the yarn wrapped before the hook goes in. */
+function wrapFirst(post: Post, [first, ...rest]: string[]): string[] {
+	const wrap = /^(Wrap the yarn(?: twice)?), then/.exec(first);
+	return [`${wrap ? `${wrap[1]}. ` : ''}${POST_WAY[post]}`, ...firstLoop(first), ...rest];
+}
+/** Single crochet says how to go in as a step of its own, so nothing is left over. */
+const firstLoop = (first: string) => (/into the stitch\.$/.test(first) ? [] : [first]);
+/** How to make a double crochet around a post, for the lessons. */
+export const howToPost = (post: Post, stitch: Stitch = 'dc') =>
+	aroundPost(post, { kind: 'plain' }, HOW_TO[stitch]);
 const waysTo = (m: Made): string[] =>
 	m.passed
 		? ["There's nothing to do. The chains you passed over stand up like a stitch."]
@@ -203,6 +224,13 @@ function sayWhere(m: Made, row: MadeRow): string {
 		return again
 			? `${upper(name)} again, in the same gap`
 			: `${upper(name)} in the gap between the next two groups`;
+	if (m.post) {
+		if (m.kind === 'decrease')
+			return `${upper(name)} around the next ${m.into.length} stitches, joined into 1`;
+		return again || (m.kind === 'increase' && m.share?.at !== 1)
+			? `${upper(name)} again, around the same post`
+			: `${upper(name)} around the post of the next stitch`;
+	}
 	if (m.kind === 'decrease') return `Join the next ${m.into.length} stitches into 1`;
 	if (m.kind === 'increase')
 		return m.share && m.share.at === 1

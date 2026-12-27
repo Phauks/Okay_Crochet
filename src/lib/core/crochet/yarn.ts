@@ -6,6 +6,7 @@ const COLOURS: [word: RegExp, hex: string][] = [
 	[/dark brown|chocolate/, '#5b3524'],
 	[/brown|tan|caramel/, '#b0713f'],
 	[/navy|dark blue/, '#28356f'],
+	[/teal|turquoise/, '#1f8a8c'],
 	[/blue/, '#3a55b8'],
 	[/dark green|forest/, '#2e5d3a'],
 	[/green|mint|sage/, '#6fa35c'],

@@ -5,7 +5,7 @@
  */
 import { MEANS, sayLine } from './exact.ts';
 import { ASIDE, parseLine, type Terms } from './parse.ts';
-import type { Bunch, Line, Step, Stitch } from './pattern.ts';
+import type { Bunch, Line, Post, Step, Stitch } from './pattern.ts';
 import { STITCH_NAMES } from './stitch-names.ts';
 
 /** What a small picture beside the words shows. */
@@ -15,6 +15,7 @@ export type Drawing =
 			of: 'stitches';
 			stitch: Stitch;
 			bunch?: Bunch;
+			post?: Post;
 			make: number;
 			over: number;
 			times: number | 'each';
@@ -75,13 +76,13 @@ const clauses = (text: string) =>
 /** Stitches that share one place are drawn coming out of it, not one in each. */
 function together(d: Do, place: string): Do {
 	if (d.drawing?.of !== 'stitches' || d.drawing.times === 'each') return d;
-	const { stitch, bunch, make, times } = d.drawing;
+	const { stitch, bunch, post, make, times } = d.drawing;
 	const what = { stitch, ...(bunch && { bunch }) };
 	return {
 		...d,
 		drawing: /space|corner/i.test(place)
 			? { of: 'space', ...what, count: make * times }
-			: { of: 'stitches', ...what, make: make * times, over: 1, times: 1 }
+			: { of: 'stitches', ...what, ...(post && { post }), make: make * times, over: 1, times: 1 }
 	};
 }
 
@@ -115,7 +116,8 @@ function drawingOf(words: string): Drawing | undefined {
 	const [step] = line.steps;
 	if (line.unread !== undefined || line.join || line.turn || line.notes.length) return undefined;
 	if (line.steps.length !== 1 || !('act' in step) || step.act.same) return undefined;
-	const { stitch, bunch, make, over, into } = step.act;
+	const { stitch, bunch, post, make, over, into, by } = step.act;
+	if (by) return undefined;
 	const { times } = step;
 	if (into && 'gap' in into) return undefined;
 	if (into && 'space' in into)
@@ -126,7 +128,15 @@ function drawingOf(words: string): Drawing | undefined {
 	if (stitch === 'ch') return times === 'each' ? undefined : { of: 'chain', count: times };
 	if (line.start === 'ring')
 		return times === 'each' ? undefined : { of: 'ring', stitch, count: make * times };
-	return { of: 'stitches', stitch, ...(bunch && { bunch }), make, over, times };
+	return {
+		of: 'stitches',
+		stitch,
+		...(bunch && { bunch }),
+		...(post && { post }),
+		make,
+		over,
+		times
+	};
 }
 
 function toDo(clause: string): Do {
@@ -291,6 +301,22 @@ function showLoops(list: readonly Do[], said: Set<string>): Do[] {
 	});
 }
 
+const POSTS = {
+	front: 'Go behind the upright part of the stitch below, so it sits in front of your hook',
+	back: 'Go in front of the upright part of the stitch below, so it sits behind your hook'
+};
+/** Says where the hook goes for a post stitch, once in each line for each side. */
+function showPosts(list: readonly Do[], said: Set<string>): Do[] {
+	return list.map((d): Do => {
+		if (d.inside) return { ...d, inside: showPosts(d.inside, said) };
+		const which = /\b(front|back) post\b/i.exec(d.words)?.[1].toLowerCase();
+		const means = which && POSTS[which as Post];
+		if (!means || d.means || said.has(means)) return d;
+		said.add(means);
+		return { ...d, means };
+	});
+}
+
 /** One line of the pattern, set out. Its "Round 3" is left for the heading, unless it covers several. */
 export function setOut(line: Line, terms: Terms = 'US'): Block[] {
 	const whole = sayLine(line, terms);
@@ -307,7 +333,9 @@ export function setOut(line: Line, terms: Terms = 'US'): Block[] {
 	return [
 		...(lead ? [{ kind: 'say', words: lead, is: 'which' } as const] : []),
 		...setOutWords(work).map((b) =>
-			b.kind === 'say' ? b : { ...b, list: showLoops(explain(b.list, bunches, said), said) }
+			b.kind === 'say'
+				? b
+				: { ...b, list: showPosts(showLoops(explain(b.list, bunches, said), said), said) }
 		),
 		...(total ? [{ kind: 'say', words: total[1], is: 'total' } as const] : []),
 		...sentences(after).map((words) => ({ kind: 'say', words: `${words}.` }) as const)

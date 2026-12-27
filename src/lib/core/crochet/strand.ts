@@ -4,8 +4,8 @@
  * separate piece. Worked out from how each stitch is made; `strand.test.ts` checks that every loop
  * really does go through the loop it should.
  */
-import type { Stitch } from './pattern.ts';
-import { HEIGHT, type Placed, type Shape, type Vec } from './shape.ts';
+import type { Made, Stitch } from './pattern.ts';
+import { HEIGHT, postDrop, type Placed, type Shape, type Vec } from './shape.ts';
 
 export interface Strand {
 	/** Points along the yarn, three numbers each. */
@@ -33,6 +33,19 @@ const UNDER = 0.45;
 const WIDE = 0.52;
 /** Where along a stitch its loops are pulled up: towards the next stitch. */
 const COLUMN = 0.4;
+
+/** How far a post stitch stands out where it passes the top of the one below, clear of its loops. */
+const RIB = 0.45;
+/** Beside a post, where the yarn goes past it, and how far behind the post it goes. */
+const BESIDE = 0.48;
+const BEHIND = 0.65;
+/** How far a post stitch stands out this high up, coming back in line by its top. */
+function ribAt(m: Made, y: number, tall: number, drop: number): number {
+	if (!m.post) return 0;
+	const clear = drop + 0.2;
+	const t = y <= clear ? 1 : Math.max(0, 1 - (y - clear) / Math.max(0.1, tall - clear));
+	return (m.post === 'front' ? 1 : -1) * RIB * t;
+}
 
 const add = (a: Vec, b: Vec, k = 1): Vec => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mix = (a: Vec, b: Vec, t: number): Vec => add(a, add(b, a, -1), t);
@@ -76,8 +89,8 @@ export function frameOf(s: Placed): Frame {
 	return { u: u0, v, w: cross(v, u0) };
 }
 
-/** `most` is how long it's given to settle. Seen from far off, less will do. */
-export function strandOf(shape: Shape, most = 20): Strand {
+/** `most` is how long it's given to settle. Seen from far off, less will do. Ribbing is folded last of all. */
+export function strandOf(shape: Shape, most = 20, folded = true): Strand {
 	const { stitches } = shape;
 	const n = stitches.length;
 	const guide: Vec[] = [];
@@ -102,6 +115,8 @@ export function strandOf(shape: Shape, most = 20): Strand {
 		};
 
 	const frames = stitches.map(frameOf);
+	/** How tall each stitch is from where the hook went in, and how far that is below the top of the last row. */
+	const sizes = stitches.map((s) => ({ tall: Math.max(far(s.top, s.foot), 0.5), drop: 0 }));
 	/** Going back the other way, as a new row does. A ring of a few chains only has sharp corners. */
 	const turns = (a: Vec, b: Vec) => dot(a, b) < -0.5;
 	/** Where each stitch's last loop comes up, halfway to the next stitch. */
@@ -218,13 +233,24 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			continue;
 		}
 
-		const tall = Math.max(far(s.top, s.foot), 0.5);
 		const ring = !shape.into[i].length;
 		const { bunch } = s.made;
+		const post = ring ? undefined : s.made.post;
+		const under = post ? stitches[shape.into[i][0]] : undefined;
+		/** How far down the post below it goes around. */
+		const drop0 = under ? postDrop(under.made) : 0;
+		const tall = Math.max(far(s.top, s.foot) + drop0, 0.5);
+		sizes[i] = { tall, drop: drop0 };
 		let holes: { at: Vec; u: Vec }[] = ring
 			? [{ at: add(s.foot, f.v, -0.1), u: f.u }]
 			: shape.into[i].map((k) => {
 					const b = stitches[k];
+					if (post) {
+						// A post leans towards the end of its stitch. Chains that stand for one are at its start.
+						const aside = b.made.chains ? -0.5 : 0.35;
+						const at = add(add(b.top, frames[k].u, aside), frames[k].v, -postDrop(b.made));
+						return { at, u: f.u };
+					}
 					const under = b.made.stitch === 'ch' ? 0 : -0.26;
 					return { at: add(b.top, frames[k].v, under), u: f.u };
 				});
@@ -256,7 +282,7 @@ export function strandOf(shape: Shape, most = 20): Strand {
 				return add(
 					add(at, f.u, x + out * (fan ?? 0) * FAN),
 					f.w,
-					z * front + out * bow * (1 - 0.35 * (fan ?? 0) ** 2)
+					z * front + out * bow * (1 - 0.35 * (fan ?? 0) ** 2) + ribAt(s.made, y, tall, drop0)
 				);
 			};
 		/** Under where its last loop comes up, so that loop is caught however far the stitch leans. */
@@ -306,13 +332,34 @@ export function strandOf(shape: Shape, most = 20): Strand {
 			// Around a space, it keeps clear of the chains in front and behind until it's past them.
 			const { space } = s.made;
 			const past = Math.min(0.45, y1 - 0.1);
+			/** Once around the post, one way or the other, a little higher or lower than the last time. */
+			const wrapPost = (side: 1 | -1): Vec[] => {
+				const k = shape.into[i][h];
+				const b = stitches[k];
+				// The one below stands out too, when it was made this way, and leans back in line.
+				const { tall: high, drop } = sizes[k];
+				const own = ribAt(b.made, high - postDrop(b.made), high, drop);
+				const out = post === 'front' ? 1 : -1;
+				const z0 = own * Math.sign(dot(frames[k].w, f.w));
+				const at = (x: number, z: number) =>
+					add(add(add(hole.at, f.u, x), f.v, share * 0.7 + side * 0.11), f.w, z0 + z * out);
+				const all = [
+					at(BESIDE, 0.35),
+					at(BESIDE, -0.15),
+					at(0, -BEHIND),
+					at(-BESIDE, -0.15),
+					at(-BESIDE, 0.35)
+				];
+				return side > 0 ? all : all.reverse();
+			};
 			const loop = (y0: number, y: number, deep: boolean) => {
 				const base = deep ? x : COLUMN;
 				const low = deep ? 0.11 : 0.1;
 				const clear = deep && space;
 				/** Where it starts to narrow towards the top. */
 				const narrow = mix([clear ? past : y0, 0, 0], [y, 0, 0], 0.6)[0];
-				if (clear)
+				if (deep && post) put(i, ...wrapPost(1));
+				else if (clear)
 					put(
 						i,
 						at(base - low, past, -WIDE),
@@ -329,7 +376,8 @@ export function strandOf(shape: Shape, most = 20): Strand {
 				put(i, at(COLUMN - 0.28, narrow, 0.3), at(COLUMN - 0.3, y, 0.08));
 				put(i, at(COLUMN, y - 0.02, -0.28));
 				put(i, at(COLUMN + 0.3, y, 0.08), at(COLUMN + 0.28, narrow, 0.3));
-				if (clear)
+				if (deep && post) put(i, ...wrapPost(-1));
+				else if (clear)
 					put(
 						i,
 						at(base + low, past, WIDE),
@@ -382,7 +430,55 @@ export function strandOf(shape: Shape, most = 20): Strand {
 	}
 	const strand = smooth(guide, owner, marks, bends, cuts);
 	settle(strand, most);
+	if (folded && stitches.some((t) => t.made.post)) fold(strand, stitches, frames);
 	return strand;
+}
+
+/** How far post stitches move out to the side they stand on once the yarn lies still. */
+const FOLD = 0.5;
+/**
+ * Folds the fabric in and out where front and back post stitches stand side by side, as ribbing
+ * does. The whole of one place moves together, whichever stitch its yarn belongs to, so nothing
+ * that's looped comes undone.
+ */
+function fold(
+	{ points: p, stitch }: Strand,
+	stitches: readonly Placed[],
+	frames: readonly Frame[]
+) {
+	const size = 1.6;
+	const cell = (x: number, y: number, z: number) =>
+		`${Math.floor(x / size)},${Math.floor(y / size)},${Math.floor(z / size)}`;
+	const near = new Map<string, number[]>();
+	const middles = stitches.map((s) => mix(s.foot, s.top, 0.6));
+	middles.forEach((m, i) => {
+		for (let a = -1; a <= 1; a++)
+			for (let b = -1; b <= 1; b++)
+				for (let c = -1; c <= 1; c++) {
+					const key = cell(m[0] + a * size, m[1] + b * size, m[2] + c * size);
+					const there = near.get(key);
+					if (there) there.push(i);
+					else near.set(key, [i]);
+				}
+	});
+	for (let k = 0; k < stitch.length; k++) {
+		const at: Vec = [p[3 * k], p[3 * k + 1], p[3 * k + 2]];
+		let [x, y, z, all] = [0, 0, 0, 1e-6];
+		for (const i of near.get(cell(...at)) ?? []) {
+			const { u, v, w } = frames[i];
+			const d = add(at, middles[i], -1);
+			const g = Math.exp(-((dot(d, u) / 0.38) ** 2) - (dot(d, v) / 0.7) ** 2);
+			const { post } = stitches[i].made;
+			const by = !post ? 0 : post === 'front' ? g : -g;
+			all += g;
+			x += w[0] * by;
+			y += w[1] * by;
+			z += w[2] * by;
+		}
+		p[3 * k] += (x / all) * FOLD;
+		p[3 * k + 1] += (y / all) * FOLD;
+		p[3 * k + 2] += (z / all) * FOLD;
+	}
 }
 
 /** A smooth line through the guide points, with points along it at an even spacing. */
