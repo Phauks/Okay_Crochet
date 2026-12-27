@@ -9,7 +9,7 @@
  * meet.ribblr.com topic 216039) mostly report 37 to 46 single crochets a minute, and that was
  * without stopping to read or count. The slower paces, and the minutes for finishing, are guesses.
  */
-import { BUNCH_NAMES } from './bunch.ts';
+import { nameOf } from './bunch.ts';
 import type { Made, MadeRow, Pattern, Stitch } from './pattern.ts';
 import type { Worked } from './work.ts';
 import { yarnsOf } from './yarn.ts';
@@ -47,11 +47,7 @@ const some = (n: number, one: string, many = `${one}s`) =>
 export function difficultyOf({ parts }: Pattern, worked: readonly Worked[]): Difficulty {
 	const all = worked.flatMap((w) => w.rows);
 	const made = all.flatMap((r) => r.made);
-	const kinds = [
-		...new Set(
-			made.flatMap((m) => (m.bunch ? BUNCH_NAMES[m.bunch.kind][0] : (MAIN[m.stitch] ?? [])))
-		)
-	];
+	const kinds = [...new Set(made.flatMap((m) => (m.bunch || MAIN[m.stitch] ? nameOf(m)[0] : [])))];
 	const more = made.some((m) => m.kind === 'increase');
 	const fewer = made.some((m) => m.kind === 'decrease');
 	const mixed = all.filter(isMixed).length;
@@ -112,7 +108,7 @@ export function difficultyOf({ parts }: Pattern, worked: readonly Worked[]): Dif
 /** More than one kind of stitch in a row, or gaps left on purpose. */
 function isMixed(row: MadeRow): boolean {
 	if (row.kind === 'chain') return false;
-	return new Set(row.made.map((m) => m.bunch?.kind ?? m.stitch)).size > 1;
+	return new Set(row.made.map((m) => m.bunch?.kind ?? `${m.post ?? ''}${m.stitch}`)).size > 1;
 }
 
 /** Work in each stitch, against a single crochet: about how many times the yarn is pulled through. */

@@ -2,6 +2,7 @@
 import type { Choices } from '../library/saved.ts';
 import { fromToken, noSpecial, specialIn, TOKENS, tokens, type Special } from './bunch.ts';
 import type { About, Action, Counted, Into, Line, Part, Pattern, Step, Stitch } from './pattern.ts';
+import { fromPost, POST_TOKENS, postTokens } from './post.ts';
 import { isMarker, settle } from './sizes.ts';
 import { isColour } from './yarn.ts';
 
@@ -60,7 +61,7 @@ const NUMBER_WORDS: Record<string, string> = {
 
 class Unread extends Error {}
 
-type Named = Pick<Action, 'bunch'> & { stitch: Stitch };
+type Named = Pick<Action, 'bunch' | 'post'> & { stitch: Stitch };
 const plain = (what: Named): Action => ({ ...what, make: 1, over: what.stitch === 'ch' ? 0 : 1 });
 /** How many chains stand in for each stitch. */
 const TALL: Partial<Record<Stitch, number>> = { hdc: 2, dc: 3, tr: 4 };
@@ -167,7 +168,10 @@ function tidy(text: string): string {
 				'$1 in ring'
 			)
 			.replace(
-				new RegExp(`\\b(sc|hdc|dc|tr|htr|dtr|sl st|${TOKENS})(?= (?:next|same)\\b)`, 'g'),
+				new RegExp(
+					`\\b(sc|hdc|dc|tr|htr|dtr|sl st|${TOKENS}|${POST_TOKENS})(?= (?:next|same)\\b)`,
+					'g'
+				),
 				'$1 in'
 			)
 			.replace(/\s+/g, ' ')
@@ -209,28 +213,32 @@ class Reader {
 	constructor(terms: Terms, special: Special) {
 		this.#names = STITCH_WORDS[terms];
 		this.#special = special;
-		this.#st = [TOKENS, ...Object.keys(this.#names).sort((a, b) => b.length - a.length)].join('|');
+		this.#st = [
+			TOKENS,
+			POST_TOKENS,
+			...Object.keys(this.#names).sort((a, b) => b.length - a.length)
+		].join('|');
 	}
 
 	stitch(name: string): Stitch {
-		return this.#names[name];
+		return fromPost(name)?.stitch ?? this.#names[name];
 	}
 	/** A plain stitch, or a bobble or the like. */
 	named(name: string): Named {
-		return fromToken(name) ?? { stitch: this.stitch(name) };
+		return fromToken(name) ?? fromPost(name) ?? { stitch: this.stitch(name) };
 	}
 	/** `asks` is whether the words ask for stitches, rather than count some already made. */
 	tidy(text: string, asks = true): string {
 		return tidy(
-			tokens(text.toLowerCase(), this.#names, this.#special, (what) => {
+			tokens(postTokens(text.toLowerCase(), this.#names), this.#names, this.#special, (what) => {
 				if (asks && !this.assumed?.includes(what))
 					this.assumed = this.assumed ? `${this.assumed} ${what}` : what;
 			})
 		);
 	}
 	into(name: string): Into {
-		const { stitch, bunch } = this.named(name);
-		return bunch ? { bunch: bunch.kind } : { stitch };
+		const { stitch, bunch, post } = this.named(name);
+		return bunch ? { bunch: bunch.kind } : { stitch, ...(post && { post }) };
 	}
 
 	/** "*a, b*. Repeat *-* 5 times", with "**c**. Repeat **-** 2 times" inside it, as brackets. */
@@ -317,7 +325,26 @@ class Reader {
 		return out;
 	}
 
+	/** "fpdc in each fpdc and bpdc in each bpdc", where what's below says which to make. */
+	byKind(text: string): Step[] | undefined {
+		if (!new RegExp(`in each ${POST_TOKENS}`).test(text)) return undefined;
+		const by: NonNullable<Action['by']> = [];
+		for (const c of text.split(/,? and |, /)) {
+			const m = new RegExp(
+				`^(?:work )?(?:1 )?(${this.#st}) in each (${this.#st})(?: st)?(?: (?:around|across|to end))?$`
+			).exec(c);
+			if (!m) return undefined;
+			const [what, into] = [this.named(m[1]), this.into(m[2])];
+			if (what.bunch || !('stitch' in into)) return undefined;
+			by.push({ ...what, into });
+		}
+		const [{ stitch }] = by;
+		return [{ act: { stitch, make: 1, over: 1, by }, times: 'each' }];
+	}
+
 	steps(text: string): Step[] {
+		const by = this.byKind(text);
+		if (by) return by;
 		// "In BLO, sc 5, inc" is all of it, while "BLO sc 5, inc" could be only the first five.
 		const all = /^(?:work(?:ing)? )?(?:in )?(blo|flo)\s*[,:;.-]\s*(.+)$/.exec(text);
 		if (all) return inLoop(this.steps(all[2]), all[1]);
@@ -363,6 +390,8 @@ class Reader {
 		const c = text
 			.replace(/^on the (?!back|front|other|opposite|right|wrong)[a-z]+ (?=\S+ in )/, '')
 			.replace(/^(?:work|make) (?=[\d([])/, '');
+		const by = this.byKind(c);
+		if (by) return by;
 		const loop = loopIn(c);
 		if (loop) return inLoop(this.clause(loop.rest), loop.which);
 		// "6 x inc" and "6 x (sc, inc)"
@@ -426,6 +455,8 @@ class Reader {
 			const [, make, st] = named;
 			const { into, same, times } = at;
 			const act = { ...this.named(st), over: same ? 0 : 1, ...(into && { into }) };
+			// A chain space has no post to go around.
+			if (act.post && into && !('stitch' in into || 'bunch' in into)) throw new Unread(c);
 			return same
 				? [{ act: { ...act, make: 1, same }, times: +(make ?? 1) }]
 				: [{ act: { ...act, make: +(make ?? 1) }, times }];
@@ -449,8 +480,8 @@ class Reader {
 				throw new Unread(c);
 			if (s.act.stitch === 'skip') throw new Unread(c);
 			if (s.act.stitch === 'ch') return s;
-			const { stitch, bunch } = s.act;
-			const what = { stitch, ...(bunch && { bunch }) };
+			const { stitch, bunch, post } = s.act;
+			const what = { stitch, ...(bunch && { bunch }), ...(post && { post }) };
 			const make = s.act.make * s.times;
 			if (started) return { act: { ...what, make: 1, over: 0, same: true }, times: make };
 			started = true;
@@ -475,7 +506,7 @@ class Reader {
 			return { ...step, act: { ...step.act, ...this.named(kind[2]) } };
 		}
 		let m: RegExpExecArray | null;
-		const one = `(?:st|ch|sc|dc|hdc|tr|htr|${TOKENS})`;
+		const one = `(?:st|ch|sc|dc|hdc|tr|htr|${TOKENS}|${POST_TOKENS})`;
 		const each = `in (?:each|every)(?: ${one}(?: and (?:in )?(?:each )?${one})*)?(?: (?:around|across|to end))?`;
 		if (
 			(m =
@@ -578,10 +609,10 @@ const inLoop = (steps: Step[], which: string): Step[] =>
 
 /** "Rnd 1 - 6 sc" is round 1 and six stitches, while "Rnd 1 - 6: sc" is six rounds. */
 const HEAD =
-	/^\s*(rnds?|rounds?|rows?|r)\.?\s*(\d+)(?:(?!\s+[-–—]\s+\d+\s*(?:sc|hdc|dc|tr|htr|dtr|inc|dec|inv|ch|chains?|sl ?st|single|half|double|treble)\b)\s*(?:-|–|—|to|through|thru|&|and)\s*(?:(?:rnds?|rounds?|rows?|r)\.?\s*)?(\d+))?(?:\s*\((?:rs|ws|right side|wrong side|(?:in )?(?:blo|flo))\))?(?:\s*[:.)-]\s*|\s+(?=[([*\d]|sc|dc|hdc|inc|dec|ch|sk|sl ?st|rep|with))(.*)$/i;
+	/^\s*(rnds?|rounds?|rows?|r)\.?\s*(\d+)(?:(?!\s+[-–—]\s+\d+\s*(?:sc|hdc|dc|tr|htr|dtr|[fb]p ?[a-z]{2,3}|inc|dec|inv|ch|chains?|sl ?st|single|half|double|treble)\b)\s*(?:-|–|—|to|through|thru|&|and)\s*(?:(?:rnds?|rounds?|rows?|r)\.?\s*)?(\d+))?(?:\s*\((?:rs|ws|right side|wrong side|(?:in )?(?:blo|flo))\))?(?:\s*[:.)-]\s*|\s+(?=[([*\d]|sc|dc|hdc|[fb]p|front post|back post|inc|dec|ch|sk|sl ?st|rep|with))(.*)$/i;
 /** "3. (sc, inc) x 6" and "4-6. sc around", in a pattern that only numbers its rounds. */
 const NUMBERED =
-	/^\s*()(\d+)(?:\s*(?:-|–|—|to)\s*(\d+))?\s*[.):]\s*(?=[[(*\s]*(?:(?:start|work|make|in)\s+)?(?:an?\s+)?(?:\d+\s*)?(?:x\s*)?(?:sc|hdc|dc|tr|htr|dtr|inc|dec|inv|invdec|ch|chain|sl ?st|blo|flo|mr|mc|magic|single|half|double|treble)\b)(.*)$/i;
+	/^\s*()(\d+)(?:\s*(?:-|–|—|to)\s*(\d+))?\s*[.):]\s*(?=[[(*\s]*(?:(?:start|work|make|in)\s+)?(?:an?\s+)?(?:\d+\s*)?(?:x\s*)?(?:sc|hdc|dc|tr|htr|dtr|[fb]p ?[a-z]{2,3}|inc|dec|inv|invdec|ch|chain|sl ?st|blo|flo|mr|mc|magic|single|half|double|treble)\b)(.*)$/i;
 /** Whether it's one of those: numbered from 1 up, with no "Rnd" or "Row" anywhere. */
 function onlyNumbers(rows: readonly string[]): boolean {
 	if (rows.some((s) => HEAD.test(s) || ROWISH.test(s))) return false;
@@ -646,7 +677,7 @@ const blank = (source: string, kind: Line['kind']): Line => ({
 });
 
 /** One entry of a count that lists several things. */
-const ENTRY = String.raw`\d+ (?:(?:sl ?sts?|bobbles?|popcorns?|clusters?|puffs?(?: st(?:itche)?s?)?|[a-z]{2,3})(?:\dtog)?s?|(?:corner )?(?:ch|chain)-\d+(?:s|[ -]?(?:corner )?(?:sps?|spaces?))?)`;
+const ENTRY = String.raw`\d+ (?:(?:sl ?sts?|bobbles?|popcorns?|clusters?|puffs?(?: st(?:itche)?s?)?|(?:[fb]p[- ]?)?[a-z]{2,3})(?:\dtog)?s?|(?:corner )?(?:ch|chain)-\d+(?:s|[ -]?(?:corner )?(?:sps?|spaces?))?)`;
 /** "(12 dcs, 6 ch-1 spaces)" at the end of a line, with or without its first bracket. */
 const TALLY = new RegExp(
 	String.raw`[\s.,;:=–-]*[([]?((?:${ENTRY}\s*(?:[,;+&]|,? and)\s*)+${ENTRY})\s*[)\]][.\s]*((?:fasten off|cut yarn)\b.*)?$`,
@@ -669,7 +700,12 @@ function tallyIn(
 		else if (what === 'st') tally.push({ count: +n, any: true });
 		else if (named.bunch) tally.push({ count: +n, bunch: named.bunch.kind });
 		else if (named.stitch)
-			tally.push({ count: +n, stitch: named.stitch, ...(st[2] && { together: true }) });
+			tally.push({
+				count: +n,
+				stitch: named.stitch,
+				...(named.post && { post: named.post }),
+				...(st[2] && { together: true })
+			});
 		else return undefined;
 	}
 	return { at: found.index, tally, ...(found[2] && { note: found[2] }) };
@@ -758,7 +794,7 @@ function readLine(source: string, read: Reader, numbered: boolean): Line {
 	const count =
 		joined || listed
 			? undefined
-			: /\s*(?:[([{<]\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr|htr)?(?:\s*total)?\s*[)\]}>]|(?<=\b(?:around|across|to end)\.\s*)(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr|htr)|(?<!\bch(?:ain)?\s?)[-–—=]+\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr)?|(?<=\b(?:join|turn|around|across))\s+(\d+)\s*sts?)\s*(?:[,;]?\s*$|\.\s*(.*)$)/i.exec(
+			: /\s*(?:[([{<]\s*(\d+)\s*(?:sts?|stitches|(?:[fb]p ?)?(?:sc|dc|hdc|tr|htr))?(?:\s*total)?\s*[)\]}>]|(?<=\b(?:around|across|to end)\.\s*)(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr|htr)|(?<!\bch(?:ain)?\s?)[-–—=]+\s*(\d+)\s*(?:sts?|stitches|sc|dc|hdc|tr)?|(?<=\b(?:join|turn|around|across))\s+(\d+)\s*sts?)\s*(?:[,;]?\s*$|(?:\.\s*|\s+(?=(?:fasten off|fo|cut|weave in|stuff|leave)\b))(.*)$)/i.exec(
 					text
 				);
 	if (joined) {
@@ -790,7 +826,7 @@ function readLine(source: string, read: Reader, numbered: boolean): Line {
 		.tidy(text)
 		.replace(/\.$/, '')
 		// A new sentence is only the next thing to do.
-		.replace(/\.\s+(?=[\d([*]|(?:ch|sl st|sc|hdc|dc|tr|htr|dtr)\b)/g, ', ')
+		.replace(/\.\s+(?=[\d([*]|(?:ch|sl st|sc|hdc|dc|tr|htr|dtr|[fb]p_\w+)\b)/g, ', ')
 		// Turning first and turning last come to the same thing.
 		.replace(/^turn[.,;:]?\s+(?:and )?/, () => ((line.turn = true), ''));
 
@@ -1038,7 +1074,9 @@ function readLine(source: string, read: Reader, numbered: boolean): Line {
 			}
 	} catch (e) {
 		if (!(e instanceof Unread)) throw e;
-		line.unread = e.message.replace(new RegExp(TOKENS, 'g'), (t) => t.replace(/\d.*/, ''));
+		line.unread = e.message
+			.replace(new RegExp(TOKENS, 'g'), (t) => t.replace(/\d.*/, ''))
+			.replace(new RegExp(POST_TOKENS, 'g'), (t) => t.replace('_', ''));
 		line.steps = [];
 	}
 	return line;

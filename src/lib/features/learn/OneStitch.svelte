@@ -11,6 +11,7 @@
 		MeshStandardMaterial,
 		Object3D,
 		PerspectiveCamera,
+		Quaternion,
 		SphereGeometry,
 		TubeGeometry,
 		Vector3,
@@ -95,6 +96,16 @@
 	/** The two strands along the top of a stitch, as a closed link. */
 	const link = (x: number, y: number) =>
 		tube([v(x + 0.52, y, 0), v(x, y, 0.17), v(x - 0.52, y, 0), v(x, y, -0.17)], true, 28);
+	/** The upright part of a tall stitch, leaning out of line halfway up by `out`. */
+	const upright = (x: number, top: number, foot: number, out: number) =>
+		[-1, 1].map((s) =>
+			tube([
+				v(x + s * 0.07, foot, 0.02),
+				v(x + s * 0.15, foot + (top - foot) * 0.3, 0.1 + out * 0.8),
+				v(x + s * 0.15, foot + (top - foot) * 0.6, 0.1 + out),
+				v(x + s * 0.36, top - 0.1, 0.06)
+			])
+		);
 	/** The V that hangs below them. */
 	const legs = (x: number, top: number, foot: number) => {
 		const waist = foot + (top - foot) * 0.45;
@@ -109,9 +120,15 @@
 	};
 
 	// svelte-ignore state_referenced_locally
-	const { moments, height, on } = stitch;
+	const { moments, height, on, post } = stitch;
 	const around: BufferGeometry[] = [];
-	if (on === 'rows') {
+	if (post) {
+		// The hook goes past one post on its far side and the rest on their near side, so they spread apart.
+		const out = post === 'front' ? 1 : -1;
+		for (let x = -3; x <= 2; x++)
+			around.push(link(x, 0), ...upright(x, 0, -2, x ? -0.38 * out : 0.42 * out));
+		for (const x of [1, 2]) around.push(link(x, height), ...legs(x, height, 0));
+	} else if (on === 'rows') {
 		for (let x = -3; x <= 2; x++)
 			for (const y of [0, -1]) around.push(link(x, y), ...legs(x, y, y - 1));
 		for (const x of [1, 2]) around.push(link(x, height), ...legs(x, height, 0));
@@ -122,12 +139,15 @@
 	/** Points at the end that always lead to the ball, and so are always the newest yarn. */
 	const LOOSE = 5;
 	const hook = new Object3D();
-	// Pointing along AIM, with the throat turned to the front and up, where the yarn comes over.
-	const handle = new Vector3(...AIM).negate();
-	const throat = v(-0.6, 0.6, 0.8).normalize();
-	hook.quaternion.setFromRotationMatrix(
-		new Matrix4().makeBasis(throat, handle, throat.clone().cross(handle))
-	);
+	// Pointing the way it's going, with the throat turned to the front and up, where the yarn comes over.
+	const turned = (aim: Point) => {
+		const handle = new Vector3(...aim).negate();
+		const throat = v(aim[2], 0.6, -aim[0]);
+		throat.addScaledVector(handle, -throat.dot(handle)).normalize();
+		return new Quaternion().setFromRotationMatrix(
+			new Matrix4().makeBasis(throat, handle, throat.clone().cross(handle))
+		);
+	};
 	const hooked = hookShape();
 	/** From the end of the hook to its throat. */
 	const HEAD = 0.55;
@@ -148,6 +168,7 @@
 			(point) => point / (a.yarn.length - LOOSE)
 		);
 		hook.position.copy(between(a.tip, b.tip, t));
+		hook.quaternion.slerpQuaternions(turned(a.aim ?? AIM), turned(b.aim ?? AIM), t);
 		if (a.ring !== undefined) {
 			const r = a.ring + ((b.ring ?? a.ring) - a.ring) * t;
 			ring.geometry.dispose();
@@ -166,7 +187,7 @@
 
 	const lamp = new DirectionalLight('#ffffff', 1.1);
 	const camera = new PerspectiveCamera(30, 1, 0.1, 100);
-	const middle = v(-0.1, on === 'ring' ? 0.15 : height * 0.5 + 0.4, 0);
+	const middle = v(-0.1, on === 'ring' ? 0.15 : height * 0.5 + (post ? -0.1 : 0.4), 0);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	controls.enableDamping = true;
 	controls.enablePan = false;
@@ -188,7 +209,11 @@
 			}
 			if (follow) {
 				// Far enough back to fit the stitch whichever way round the space is.
-				const tall = Math.max(on === 'ring' ? 5.6 : height + 2.5, 2.9, 3.4 / camera.aspect);
+				const tall = Math.max(
+					on === 'ring' ? 5.6 : height + (post ? 3.4 : 2.5),
+					2.9,
+					3.4 / camera.aspect
+				);
 				const want = v(0.12, 0.42, 1)
 					.setLength(tall / 2 / Math.tan((camera.fov * Math.PI) / 360))
 					.add(middle);

@@ -7,6 +7,8 @@ import type { Choice, Sizes } from './sizes.ts';
 
 /** Of the two loops on top of a stitch, the back one is farther from you. */
 export type Loop = 'back' | 'front';
+/** Which side of the work a stitch stands out on, when it goes around the post of the one below. */
+export type Post = 'front' | 'back';
 export type Stitch = 'ch' | 'slst' | 'sc' | 'hdc' | 'dc' | 'tr';
 
 /** So many stitches begun in one place and drawn together into a bump, which counts as one. */
@@ -18,7 +20,7 @@ export interface Bunch {
 /** What a stitch is worked into, when the pattern names it. Without this it's the next stitch, whatever it is. */
 export type Into =
 	/** `together` is for one made of several, such as "dc2tog". */
-	| { stitch: Stitch; together?: boolean }
+	| { stitch: Stitch; together?: boolean; post?: Post }
 	/** Around a chain space, of so many chains when it says, or into one chain of it, counted from 1. */
 	| {
 			space: number | 'any';
@@ -51,6 +53,10 @@ export interface Action {
 	travel?: boolean;
 	/** Under only this loop at the top of the stitch below, rather than both. */
 	loop?: Loop;
+	/** Around the upright part of the stitch below, rather than into its top. */
+	post?: Post;
+	/** A different stitch for each kind below, as in "fpdc around each fpdc and bpdc around each bpdc". */
+	by?: { into: { stitch: Stitch; post?: Post }; stitch: Stitch; post?: Post }[];
 	/** With yarn that's joined here, rather than carried from the last stitch. */
 	fresh?: boolean;
 }
@@ -70,7 +76,7 @@ export type Step =
 
 /** One entry of a count such as "(12 dcs, 6 ch-1 spaces)". */
 export type Counted = { count: number } & (
-	| { stitch: Stitch; together?: boolean }
+	| { stitch: Stitch; together?: boolean; post?: Post }
 	| { space: number }
 	| { bunch: Bunch['kind'] }
 	/** Of any kind, as in "12 sts". */
@@ -205,6 +211,8 @@ export interface Made {
 	passed?: boolean;
 	/** Worked under only this loop. */
 	loop?: Loop;
+	/** Worked around the post of the one below, standing out on this side as you make it. */
+	post?: Post;
 	/** A slip stitch that only moves along to where the round starts. */
 	travel?: boolean;
 	/** Made with yarn joined here. */

@@ -722,6 +722,29 @@ Rnds 15-19 (17-22, 20-26, 21-27): hdc in each st around (56 (64, 72, 80)). Faste
 		finished: { from: [0.3, 0.3, 1] }
 	},
 	{
+		id: 'ribbed-wrist-warmers',
+		name: 'Ribbed wrist warmers',
+		what: 'Two thick, stretchy cuffs, and a first go at post stitches. They keep the gap between glove and sleeve warm.',
+		groups: ['To wear'],
+		words: 'cuffs mitts gloves winter ribbing rib post stitch fpdc bpdc stretchy gift adult',
+		size: 'Adult, about 7 inches around before stretching, at 4 stitches to the inch',
+		needs: ['Medium (worsted) yarn, about 100 yards', '5 mm hook', 'Yarn needle'],
+		text: page({ A: 'teal' }, [
+			[
+				'Cuff (make 2)',
+				`Ch 28, join with sl st to first ch, taking care not to twist the chain.
+Rnd 1: With A, ch 2 (does not count as a st), dc in each ch around, join. (28)
+Rnd 2: Ch 2 (does not count as a st), *FPdc around next st, BPdc around next st; rep from * around, join. (28)
+Rnds 3-9: Ch 2 (does not count as a st), FPdc around each FPdc and BPdc around each BPdc around, join. (28)
+Rnd 10: Ch 1, sc in each st around, join. (28) Fasten off and weave in the ends.`
+			]
+		]),
+		finished: {
+			parts: [{ at: [-6.4, 0, 0] }, { at: [6.4, 0, 0] }],
+			from: [0.15, 0.45, 1]
+		}
+	},
+	{
 		id: 'baby-hat',
 		name: 'Baby hat',
 		what: 'A tiny soft pink hat with a pompom.',

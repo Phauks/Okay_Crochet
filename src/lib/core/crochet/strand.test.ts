@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { grannySquare } from './granny.ts';
 import { LESSONS } from './lessons.ts';
 import { parsePattern } from './parse.ts';
-import { layOut, type Vec } from './shape.ts';
+import { layOut, postDrop, type Vec } from './shape.ts';
 import { frameOf, HOLD, strandOf, type Strand } from './strand.ts';
 import { TOADSTOOL } from './samples.ts';
 import { workPart } from './work.ts';
 
-const made = (text: string) => {
+const made = (text: string, folded = true) => {
 	const shape = layOut(workPart(parsePattern(text).parts[0]).rows);
-	return { shape, strand: strandOf(shape) };
+	return { shape, strand: strandOf(shape, undefined, folded) };
 };
 const pointAt = (s: Strand, i: number): Vec => [
 	s.points[3 * i],
@@ -97,6 +97,14 @@ const PIECES: [name: string, text: string][] = [
 		'bobbles on a ball',
 		'Rnd 1: 6 sc in MR\nRnd 2: inc x 6\nRnd 3: (sc, inc) x 6\nRnd 4: (sc 2, 5-dc bobble) x 6\nRnd 5: sc in each st around'
 	],
+	[
+		'ribbing in rounds',
+		'Ch 16, join with sl st to first ch.\nRnd 1: Ch 2 (does not count as a st), dc in each ch around, join.\nRnds 2-4: Ch 2 (does not count as a st), *fpdc around next st, bpdc around next st; rep from * around, join.'
+	],
+	[
+		'ribbing in rows',
+		'Ch 13.\nRow 1: Dc in 4th ch from hook and in each ch across, turn.\nRows 2-4: Ch 2 (does not count as a st), *fpdc around next st, bpdc around next st; rep from * across, turn.'
+	],
 	['a granny square in three colors', grannySquare(4, ['A', 'B', 'C'])]
 ];
 
@@ -141,6 +149,47 @@ describe('lace', () => {
 	it('lies flat, chains and all', () => {
 		for (const s of shape.stitches) expect(Math.abs(frameOf(s).w[1])).toBeGreaterThan(0.9);
 	});
+});
+
+// Checked before ribbing is folded, which tilts the fabric but moves all the yarn in one place together.
+describe('post stitches', () => {
+	const RIBBED: [name: string, text: string][] = [
+		['rounds', PIECES.find(([n]) => n === 'ribbing in rounds')![1]],
+		['rows', PIECES.find(([n]) => n === 'ribbing in rows')![1]],
+		['one side in rows', LESSONS.find((l) => l.id === 'front-post')!.practice],
+		['the other side', LESSONS.find((l) => l.id === 'back-post')!.practice]
+	];
+	it.each(RIBBED)(
+		'go behind the post below for a front one, and in front for a back one: %s',
+		(_, text) => {
+			const { shape, strand } = made(text, false);
+			const own = shape.stitches.map((): number[] => []);
+			strand.stitch.forEach((s, p) => own[s].push(p));
+			const wrong: string[] = [];
+			shape.stitches.forEach((s, i) => {
+				if (!s.made.post) return;
+				const [k] = shape.into[i];
+				const { u, v, w } = frameOf(s);
+				const below = shape.stitches[k];
+				const at = (p: number) => sub(pointAt(strand, p), below.top);
+				const low = -postDrop(below.made);
+				const near = (p: number) => Math.abs(dot(at(p), v) - low) < 0.3;
+				const out = s.made.post === 'front' ? 1 : -1;
+				const across = (p: number): [x: number, z: number] => [dot(at(p), u), dot(at(p), w) * out];
+				const mine = own[i].filter(near).map(across);
+				const xs = mine.map(([x]) => x);
+				const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+				const mid = ([x]: [number, number]) => Math.abs(x - middle) < 0.25;
+				const post = own[k].filter(near).map(across).filter(mid);
+				const back = Math.min(...post.map(([, z]) => z));
+				// Past all of the post on its far side, and out again on both sides of it.
+				if (!post.length || !mine.some((p) => mid(p) && p[1] < back)) wrong.push(`${i} past`);
+				if (!mine.some(([x, z]) => x < middle - 0.3 && z > back + 0.2)) wrong.push(`${i} before`);
+				if (!mine.some(([x, z]) => x > middle + 0.3 && z > back + 0.2)) wrong.push(`${i} after`);
+			});
+			expect(wrong).toEqual([]);
+		}
+	);
 });
 
 describe('the strand', () => {

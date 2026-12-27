@@ -7,10 +7,12 @@
  * lionbrand.com (How to Crochet), and lemon peel against desertblossomcrafts.com, on 2026-12-26.
  * Neither of the first two describes half double crochet, increasing or decreasing. Bobbles, puffs
  * and popcorns were checked against sarahmaker.com and interweave.com the same day, and the granny
- * square against vogueknitting.com (Granny Square Basics) and purlsoho.com.
+ * square against vogueknitting.com (Granny Square Basics) and purlsoho.com. Post stitches and
+ * ribbing were checked against yarnspirations.com (Ultimate Guide to Crochet Post Stitches),
+ * christacodesign.com and hearthookhome.com on 2026-12-27.
  */
 import { grannySquare } from './granny.ts';
-import { HOW_TO, howToBunch, TOGETHER } from './english.ts';
+import { HOW_TO, howToBunch, howToPost, TOGETHER } from './english.ts';
 
 export interface Lesson {
 	id: string;
@@ -39,6 +41,14 @@ Rnd 3: (1 sc, inc) x 6 (18)
 Rnd 4: (2 sc, inc) x 6 (24)
 Rnd 5: (3 sc, inc) x 6 (30)
 Rnd 6: (4 sc, inc) x 6 (36)`;
+
+/** Rows of post stitches between plain edges. `odd` is for Rows 3, 5 and so on. */
+const posts = (even: string, odd: string) => `Ch 14.
+Row 1: Dc in 3rd ch from hook and in each ch across, turn. (12)
+Row 2: Ch 2, dc in first st, ${even}, dc in last st, turn. (12)
+Row 3: Ch 2, dc in first st, ${odd}, dc in last st, turn. (12)
+Row 4: Ch 2, dc in first st, ${even}, dc in last st, turn. (12)
+Row 5: Ch 2, dc in first st, ${odd}, dc in last st. (12)`;
 
 /** Bumps in every other row, with each lot between the ones before. */
 const bumps = (stitch: string) => `Ch 14.
@@ -182,6 +192,24 @@ Rnd 2: Ch 1, *5-dc popcorn in next st, ch 2; rep from * around, join. (8 popcorn
 Rnd 3: Ch 1, *sc in next popcorn, 3 sc in next ch-2 sp; rep from * around, join. (32)`
 	},
 	{
+		id: 'front-post',
+		kind: 'stitch',
+		name: 'Front post stitch',
+		what: 'Made around the stitch below instead of into its top, so it stands out towards you. Any stitch can be made this way. Double crochet is the usual one, and is shown here.',
+		short: { us: 'FPdc', uk: 'FPtr', ukName: 'raised treble front' },
+		steps: howToPost('front'),
+		practice: posts('fpdc around next 10 sts', 'dc in next 10 sts')
+	},
+	{
+		id: 'back-post',
+		kind: 'stitch',
+		name: 'Back post stitch',
+		what: 'The same, but the hook goes in from the back, so the stitch stands out away from you.',
+		short: { us: 'BPdc', uk: 'BPtr', ukName: 'raised treble back' },
+		steps: howToPost('back'),
+		practice: posts('bpdc around next 10 sts', 'dc in next 10 sts')
+	},
+	{
 		id: 'firm-square',
 		kind: 'fabric',
 		name: 'Firm square',
@@ -234,6 +262,22 @@ Rows 2-9: Ch 1, *sc in next st, dc in next st; rep from * to end, turn. (12)`
 		practice: `Ch 14.
 Row 1: Sc in 2nd ch from hook and in each ch across, turn. (13)
 Rows 2-6: Ch 3 (does not count as a st), dc in next st, *ch 1, sk 1, dc in next st; rep from * to end, turn. (13)`
+	},
+	{
+		id: 'ribbing',
+		kind: 'fabric',
+		name: 'Ribbing',
+		what: 'Front and back post stitches in turn, for a thick, springy edge. Common on hats, cuffs and sweaters.',
+		steps: [
+			'Start with one row of double crochet, so there are posts to go around.',
+			'Work a plain double crochet in the first and last stitch of every row, to keep the edges straight.',
+			'In between, work a front post stitch, then a back post stitch, all the way along.',
+			'After you turn, a stitch that stood out towards you stands out away from you. Work a front post stitch around each one that stands out towards you now, and a back post stitch around each one that sinks in.',
+			'It pulls in and gets narrower as it grows, so make it a little wider than you need.'
+		],
+		practice: `Ch 14.
+Row 1: Dc in 3rd ch from hook and in each ch across, turn. (12)
+Rows 2-6: Ch 2, dc in first st, *fpdc around next st, bpdc around next st; rep from * to last st, dc in last st, turn. (12)`
 	},
 	{
 		id: 'flat-circle',

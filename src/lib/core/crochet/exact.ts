@@ -27,6 +27,9 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 	const said = new Set<string>();
 	const hint = (what: string) => (!hints || said.has(what) ? '' : (said.add(what), ` ${what}`));
 
+	const postOf = (_: string, n: string, side: string) =>
+		`${/f/i.test(side) ? 'front' : 'back'} post ${n}`;
+
 	return (
 		text
 			.replace(/\s+/g, ' ')
@@ -39,6 +42,15 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 				/\b(\d+) (sc|hdc|dc|tr|htr|dtr)(?= (?:bobble|puff|popcorn|cluster|bo|pc|ps|cl)s?\b)/gi,
 				'$1-$2'
 			)
+			// Post stitches first, as two words, so the stitch in them is spelled out like any other.
+			.replace(new RegExp(`\\braised (${names}) (front|back)\\b`, 'gi'), '$2 post $1')
+			.replace(new RegExp(`\\br(${names})([fb])\\b`, 'gi'), postOf)
+			.replace(new RegExp(`\\b(${names})/r([fb])\\b`, 'gi'), postOf)
+			.replace(
+				new RegExp(`(?<![a-z])([fb])p[- ]?(${names})(?=(?:\\d ?tog|s)?\\b)`, 'gi'),
+				(_, w, n) => postOf(_, n, w)
+			)
+			.replace(/\b(front|back)-post\b/gi, '$1 post')
 			// In advice these could be short for anything.
 			.replace(
 				hints ? /(?:\b(\d+) )?\b(bo|mb|pc|ps|cl)(s?)\b(?!-)/gi : /$^/,
@@ -81,11 +93,19 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 			.replace(/\bWS\b/g, 'wrong side')
 			.replace(
 				new RegExp(
-					`(?:\\b(\\d+) )?\\b(${names})(?!-\\d| \\d+-together)(?: ?(\\d+) ?tog\\b|(e?s)?\\b(?: (\\d+)\\b(?! ?(?:x|times)\\b))?)`,
+					`(?:\\b(\\d+) )?\\b((?:front|back) post )?(${names})(?!-\\d| \\d+-together)(?: ?(\\d+) ?tog\\b|(e?s)?\\b(?: (\\d+)\\b(?! ?(?:x|times|rnds?|rounds?|rows?)\\b))?)`,
 					'gi'
 				),
-				(_, before: string | undefined, st: string, tog?: string, s = '', after?: string) => {
-					const [one, many] = STITCH_NAMES[name(st)];
+				(
+					_,
+					before: string | undefined,
+					post: string | undefined,
+					st: string,
+					tog?: string,
+					s = '',
+					after?: string
+				) => {
+					const [one, many] = STITCH_NAMES[name(st)].map((n) => (post ?? '') + n);
 					if (tog) return `${before ? `${before} ` : ''}${one} ${tog} stitches together`;
 					if (after && name(st) === 'ch') return `${before ? `${before} ` : ''}${one} ${after}`;
 					const n = before ?? after;
@@ -145,17 +165,19 @@ function sayWords(text: string, terms: Terms = 'US', hints = true): string {
 			.replace(/\breplacing (?=(?:final|last)\b)/gi, 'replacing the ')
 			.replace(/\bcounts as (?=(?:single|half|double|treble|slip))/gi, 'counts as a ')
 			.replace(
-				/\b(in|and|over|skip|to) (?:the )?(next|last|first) (\d+) (stitches|chains|loops|(?:[a-z]+ ){1,2}crochets)\b/gi,
+				/\b(in|and|over|skip|to|around) (?:the )?(next|last|first) (\d+) (stitches|chains|loops|(?:[a-z]+ ){1,2}crochets)\b/gi,
 				(all, w: string, which: string, n: string, of: string, at: number, whole: string) =>
-					/^(?:in|and)$/i.test(w) && !/(?:together|decrease)[^,;[\]]*$/.test(whole.slice(0, at))
+					/^(?:in|and|around)$/i.test(w) &&
+					!/(?:together|decrease)[^,;[\]]*$/.test(whole.slice(0, at))
 						? `${w} each of the ${which} ${n} ${of}`
 						: `${w} the ${which} ${n} ${of}`
 			)
 			.replace(
-				/\b(in|over|skip|to|into) (next|last|first|remaining|same|opposite|corner)\b/gi,
+				/\b(in|over|skip|to|into|around|of) (next|last|first|remaining|same|opposite|corner)\b/gi,
 				'$1 the $2'
 			)
 			.replace(/\b(in|to|of|on|into) (beginning|opposite|\d+(?:st|nd|rd|th))\b/gi, '$1 the $2')
+			.replace(/\baround post of\b/gi, 'around the post of')
 			.replace(/\bfrom hook\b/gi, 'from the hook')
 			.replace(/\bwith slip stitch\b/gi, 'with a slip stitch')
 	);
@@ -169,8 +191,13 @@ const LISTED = /[,;.]? ?[([]?(\d+ [a-z][\w -]*(?:(?:,| \+|,? and) \d+ [a-z][\w -
 
 const WORD = '(?:rnds?|rounds?|rows?|r)\\.? ?';
 /** The line's own number in the one way the rest of this expects: "Rnds 4-6: ", "Rnd 1: ". */
-function numbered({ source, from, to, kind, numbered: bare }: Line): string {
-	if (!from) return source;
+function numbered({ source: printed, from, to, kind, numbered: bare }: Line): string {
+	if (!from) return printed;
+	// "Rnd 2 dc in": the number runs into the first thing to do.
+	const source = printed.replace(
+		/^(\s*(?:rnd|round|row)\.? ?\d+) (?=[[*]|\([^)]*\d|[a-z])(?!to\b|and\b|thr)/i,
+		'$1: '
+	);
 	if (bare)
 		return source.replace(
 			/^\s*(\d+)( ?[-–—] ?\d+| to \d+)?\s*[.):]\s*/i,

@@ -18,10 +18,12 @@ export const REACH: Record<Stitch, number> = {
 };
 /** A decrease pulls up a loop, or a whole post, in each stitch it joins. */
 export const JOINED = 0.55;
+/** More of it, to go around a post and back. */
+export const AROUND = 3.4;
 /** Yarn in one stitch of any kind. Each part of a bobble or a puff stops short of its last pull. */
-const reachIn = ({ stitch, bunch }: Made): number =>
+const reachIn = ({ stitch, bunch, post }: Made): number =>
 	!bunch
-		? REACH[stitch]
+		? REACH[stitch] + (post ? AROUND : 0)
 		: bunch.kind === 'popcorn'
 			? bunch.of * (REACH[stitch] - 3) + 3
 			: stitch === 'hdc'
